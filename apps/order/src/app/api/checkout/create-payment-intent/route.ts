@@ -172,6 +172,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       clientSecret:    paymentIntent.client_secret,
       paymentIntentId: paymentIntent.id,
+      // Sen. The app shows it on the native Apple Pay sheet so the amount
+      // the customer approves is the one Stripe charges.
+      amount:          paymentIntent.amount,
     });
   } catch (err: unknown) {
     console.error("Create payment intent error:", err);
