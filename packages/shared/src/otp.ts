@@ -12,7 +12,7 @@
 // middleware via packages/shared/src/index.ts).
 import { timingSafeEqual, randomInt } from 'node:crypto';
 import { sendSMS, resolveSmsProvider, providerAutoPrependsSender } from './sms';
-import { resolveOtpChannel, sendWhatsAppOtp, type OtpChannel } from './whatsapp-otp';
+import { isWhatsAppOtpConfigured, resolveOtpChannel, sendWhatsAppOtp, type OtpChannel } from './whatsapp-otp';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
@@ -110,6 +110,8 @@ export async function sendOTP(
   const devCode = process.env.NODE_ENV === 'development' && process.env.EXPOSE_OTP === 'true'
     ? { _dev_code: code }
     : {};
+
+  console.log(`[otp] channel=${channel} resend=${isResend} whatsappConfigured=${isWhatsAppOtpConfigured()}`);
 
   if (channel === 'whatsapp' && !isResend) {
     const wa = await sendWhatsAppOtp(normalizedPhone, code);

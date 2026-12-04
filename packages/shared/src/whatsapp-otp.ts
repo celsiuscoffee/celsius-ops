@@ -102,15 +102,16 @@ export async function sendWhatsAppOtp(phone: string, code: string): Promise<What
 /** Active channel from `app_settings.otp_channel`; anything else means SMS. */
 export async function resolveOtpChannel(supabase: SupabaseClient): Promise<OtpChannel> {
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('app_settings')
       .select('value')
       .eq('key', 'otp_channel')
       .maybeSingle();
+    if (error) console.warn('[otp] otp_channel read failed:', error.message);
     const v = (data?.value ?? '').toString().trim().toLowerCase();
     if (v === 'whatsapp') return 'whatsapp';
-  } catch {
-    // fall through
+  } catch (e) {
+    console.warn('[otp] otp_channel read threw:', e instanceof Error ? e.message : String(e));
   }
   return 'sms';
 }
