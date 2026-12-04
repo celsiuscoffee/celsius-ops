@@ -2,7 +2,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { AuthError, getUserFromHeaders, requireRole, type SessionUser } from "@/lib/auth";
 import { computeDepositAmount } from "@/lib/inventory/deposit";
-import { mintPlaceholderNumber } from "@/lib/inventory/placeholder-number";
+import { mintPlaceholderNumber, placeholderIdsOnCancelledPo } from "@/lib/inventory/placeholder-number";
 import { sendPurchaseOrder } from "@/lib/inventory/procurement-po-send";
 import { guardOrderLinePrices, type PoLineInput } from "@/lib/inventory/po-price-guard";
 import { poTransitionError } from "@/lib/inventory/po-status";
@@ -281,19 +281,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     // Cascade cancel: when a PO is cancelled, drop any GRNI placeholder
     // invoices auto-attached to it. Without this, the placeholder lingers
-    // forever in the Pending Invoice card after the PO is dead. Real
+    // forever in the Pending Invoice card after the PO is dead and counts as
+    // a purchase. Match every placeholder shape (GRNI-/INV-/TRF-): matching
+    // INV- only let every GRNI- placeholder survive the cancel. Real
     // (non-placeholder) invoices and any PAID/INITIATED records are left
     // alone — those represent commitments or money already moved and
     // require manual handling.
     if (status === "CANCELLED") {
       try {
+        const open = await prisma.invoice.findMany({
+          where: { orderId: id, status: "PENDING", dueDate: null },
+          select: { id: true, invoiceNumber: true },
+        });
         const deleted = await prisma.invoice.deleteMany({
-          where: {
-            orderId: id,
-            status: "PENDING",
-            dueDate: null,
-            invoiceNumber: { startsWith: "INV-" },
-          },
+          where: { id: { in: placeholderIdsOnCancelledPo(open) }, status: "PENDING", dueDate: null },
         });
         if (deleted.count > 0) {
           console.log(`[orders/[id] PATCH] Cascaded ${deleted.count} placeholder invoice(s) on PO cancel: ${id}`);
