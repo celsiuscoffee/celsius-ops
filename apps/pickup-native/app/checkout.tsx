@@ -51,7 +51,7 @@ import * as Haptics from "@/lib/haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { RmCheckoutModal } from "../components/RmCheckoutModal";
 import { useStripe } from "@/lib/stripe-shim";
-import { directApplePayAvailable, payWithApplePay } from "@/lib/apple-pay";
+import { directWalletAvailable, payWithWallet } from "@/lib/wallet-pay";
 
 // Remember the customer's last-used payment method so the next
 // checkout starts with it pre-selected — Uber Eats-style "collapsed"
@@ -1009,18 +1009,17 @@ export default function Checkout() {
         );
       }
 
-      // Apple Pay on iPhone opens the native Apple Pay sheet directly;
-      // everything else (and Apple Pay where the device can't) uses
-      // Stripe's PaymentSheet. The amount comes from the server's
-      // PaymentIntent so the sheet shows exactly what Stripe charges.
+      // Apple Pay on iPhone and Google Pay on Android open the phone's own
+      // wallet sheet directly; everything else (and a wallet the device
+      // can't do) uses Stripe's PaymentSheet. The amount comes from the
+      // server's PaymentIntent so the sheet shows exactly what Stripe charges.
       let presentRes: { error?: { code: string; message: string } };
       if (
-        selectedMethodId === "apple_pay" &&
         typeof piJson.amount === "number" &&
-        (await directApplePayAvailable())
+        (await directWalletAvailable(selectedMethodId))
       ) {
-        stage = "apple-pay";
-        presentRes = await payWithApplePay(piJson.clientSecret, piJson.amount);
+        stage = selectedMethodId === "google_pay" ? "google-pay" : "apple-pay";
+        presentRes = await payWithWallet(piJson.clientSecret, piJson.amount);
       } else {
         stage = "init-payment-sheet";
         const initRes = await initPaymentSheet({
