@@ -28,6 +28,8 @@ type AllowanceLever = {
 };
 type AllowanceBreakdown = {
   eligible: boolean;
+  /** Scored as normal, but payroll pays nothing until confirmed. */
+  onProbation?: boolean;
   period: { year: number; month: number; daysElapsed: number; daysRemaining: number };
   pool: number;
   levers: AllowanceLever[];
@@ -174,7 +176,7 @@ export default function HRHomePage() {
               <Wallet className="h-5 w-5 shrink-0 text-text-3" />
               <div>
                 <p className="font-semibold">{MONTHS[allowance.period.month - 1]} allowance</p>
-                <p className="text-xs text-text-3">{allowance.period.daysRemaining} day{allowance.period.daysRemaining !== 1 ? "s" : ""} left, paid with your salary</p>
+                <p className="text-xs text-text-3">{allowance.period.daysRemaining} day{allowance.period.daysRemaining !== 1 ? "s" : ""} left, {allowance.onProbation ? "not paid while on probation" : "paid with your salary"}</p>
               </div>
             </div>
             <div className="text-right">
