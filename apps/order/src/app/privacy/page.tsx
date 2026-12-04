@@ -64,6 +64,7 @@ export default function PrivacyPage() {
         <Section title="4. Third-Party Data Sharing">
           <P>We share limited data with:</P>
           <Bullet><B>SMS providers</B> (SMS123 / SMS Niaga) — your phone number and message content</Bullet>
+          <Bullet><B>WhatsApp (Meta)</B> — your phone number and your one-time login code</Bullet>
           <Bullet><B>Supabase</B> — cloud database for secure data storage</Bullet>
           <Bullet><B>Apple Push Notification service (APNs)</B> and <B>Firebase Cloud Messaging (FCM)</B> — only the device push token is shared</Bullet>
           <P>We do not sell your personal data to any third party.</P>
