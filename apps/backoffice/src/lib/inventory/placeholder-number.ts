@@ -23,6 +23,15 @@ export function isPlaceholderNumber(n: string | null | undefined): boolean {
 }
 
 /**
+ * Of a cancelled PO's PENDING, undated invoices, the ids that are our own
+ * placeholders (safe to drop — nothing was received). Real supplier bills
+ * keep their row.
+ */
+export function placeholderIdsOnCancelledPo(rows: { id: string; invoiceNumber: string | null }[]): string[] {
+  return rows.filter((r) => isPlaceholderNumber(r.invoiceNumber)).map((r) => r.id);
+}
+
+/**
  * Fold an invoice number / payment reference to a comparison key: drop every
  * non-alphanumeric separator and case. A receipt often quotes the invoice with
  * a different separator than we store — "26 0677" (space, OCR'd off the bank
