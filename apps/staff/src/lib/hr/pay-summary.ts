@@ -63,7 +63,7 @@ export type PayResponse = {
     /** Basic + allowance so far + fixed additions. An estimate before deductions and before overtime. */
     soFar: number | null;
     overtime: { approvedHours: number; waitingHours: number; waiting: { date: string; hours: number }[] };
-    /** Payday for this month's pay: a run's own payday, else null (the page says "by the 7th"). */
+    /** Payday for this month's pay: a run's own payday, else null (the page says "by the 3rd", owner 4 Dec 2026). */
     payday: string | null;
   };
   weekly: null | {

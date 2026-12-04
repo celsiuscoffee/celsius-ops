@@ -76,7 +76,7 @@ function Monthly({ pay }: { pay: PaySummary }) {
             ? "Your salary is not on file yet. Ask your manager."
             : "Estimate before deductions: basic salary, allowance so far and fixed additions. Approved overtime is added by payroll at month end."
         }
-        footer={m.payday ? `Payday ${dayLabel(m.payday)}` : "Paid by the 7th of next month"}
+        footer={m.payday ? `Payday ${dayLabel(m.payday)}` : "Paid by the 3rd of next month"}
       />
 
       {last && ls ? (
@@ -93,7 +93,7 @@ function Monthly({ pay }: { pay: PaySummary }) {
                     ? `Payday ${dayLabel(last.payday)}`
                     : last.status === "paid" || last.status === "confirmed"
                       ? "Your payslip is below"
-                      : "Paid by the 7th"
+                      : "Paid by the 3rd"
               }
             />
           </List>

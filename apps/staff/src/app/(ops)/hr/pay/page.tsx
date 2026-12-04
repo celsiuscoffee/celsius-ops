@@ -94,7 +94,7 @@ function MonthlyView({ pay }: { pay: PayResponse }) {
         </p>
         <div className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-[15px] text-text">
           <CalendarDays className="h-5 w-5 shrink-0 text-text-3" />
-          {m.payday ? <span>Payday <b className="font-semibold">{dayLabel(m.payday)}</b></span> : <span>Paid by the 7th of next month</span>}
+          {m.payday ? <span>Payday <b className="font-semibold">{dayLabel(m.payday)}</b></span> : <span>Paid by the 3rd of next month</span>}
         </div>
       </Hero>
 
@@ -111,7 +111,7 @@ function MonthlyView({ pay }: { pay: PayResponse }) {
                   ? `Payday ${dayLabel(last.payday)}`
                   : last.status === "paid" || last.status === "confirmed"
                     ? "Your payslip is below"
-                    : "Paid by the 7th"
+                    : "Paid by the 3rd"
             }
           />
         </Group>
