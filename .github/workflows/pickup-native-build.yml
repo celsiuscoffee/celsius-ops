@@ -1,0 +1,120 @@
+name: pickup-native store build
+
+# Cuts a STORE BINARY of the customer app (apps/pickup-native, "Celsius Coffee")
+# on EAS Build, from main, with no MacBook in the loop.
+#
+# Why this exists: every installed app carries an EMBEDDED JS bundle, the one
+# baked in when the binary was built. expo-updates falls back to it on a fresh
+# install, after a store update to the same binary, when it rolls back a crashing
+# update, or when the update cache is lost. The 1.0.3 binary's embedded bundle
+# is from mid-2026 and still has the old Orders page, so any of those events puts
+# a customer back on the old page even though the live OTA is correct. A binary
+# built from current main has a current embedded bundle. Customers receive it as
+# an ordinary store auto-update, with no reinstall.
+#
+# This workflow ONLY BUILDS. It does not submit to the App Store / Play (submit
+# from the EAS build page, or `npx eas-cli submit` on the Mac where the Play
+# service-account key lives), and it does not publish OTAs.
+#
+# AFTER SUBMITTING, do the step the job summary prints: add the build's
+# runtime.version to apps/pickup-native/ota-runtimes.json in a PR, and keep
+# "1.0.3" until the old fleet has migrated. Otherwise the new binary stops
+# receiving OTAs as soon as a later change moves the fingerprint.
+#
+# Requires repo secret EXPO_TOKEN (same token the OTA workflow uses). Signing
+# credentials are the EAS-managed ones already used for the 1.0.3 builds;
+# --non-interactive means the run fails, rather than prompts, if any are missing.
+#
+# Env config: the production profile is store distribution, so EAS loads the
+# "production" EAS environment variables, the same set the OTA publish uses.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Which store binary to build"
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - ios
+          - android
+
+concurrency:
+  group: pickup-native-store-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: apps/pickup-native
+    steps:
+      # A store binary must come from main: its embedded bundle is what
+      # customers fall back to, so it must be the reviewed, merged code.
+      - name: Refuse to build from anything but main
+        if: github.ref != 'refs/heads/main'
+        working-directory: .
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          echo "::error::Store builds must be cut from main (got $REF). Re-run with 'Use workflow from: main'."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Show the version being built
+        run: |
+          jq -r '.expo | "version \(.version)  ios.buildNumber \(.ios.buildNumber)  android.versionCode \(.android.versionCode)  runtimePolicy \(.runtimeVersion.policy // .runtimeVersion)"' app.json
+
+      - name: EAS build (production profile, waits for completion)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          CI: "1"
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -o pipefail
+          SHA="$(git rev-parse --short HEAD)"
+          npx eas-cli@latest build \
+            --platform "$PLATFORM" \
+            --profile production \
+            --non-interactive \
+            --json \
+            --message "store build from main @ $SHA" \
+            > "$RUNNER_TEMP/builds.json"
+          cat "$RUNNER_TEMP/builds.json"
+
+      - name: Summary and next steps
+        if: always()
+        run: |
+          F="$RUNNER_TEMP/builds.json"
+          {
+            echo "## pickup-native store build"
+            echo
+            if [ -s "$F" ] && jq -e 'type == "array"' "$F" > /dev/null 2>&1; then
+              echo "| Platform | Status | Version | Build no. | runtime.version | Build page |"
+              echo "| --- | --- | --- | --- | --- | --- |"
+              jq -r '.[] | select(. != null) | "| \(.platform) | \(.status) | \(.appVersion // "-") | \(.appBuildVersion // "-") | `\(.runtime.version // .runtimeVersion // "-")` | https://expo.dev/accounts/\(.project.ownerAccount.name // "-")/projects/\(.project.slug // "-")/builds/\(.id) |"' "$F"
+              echo
+              echo "### Next steps"
+              echo "1. Submit each FINISHED build to its store (EAS build page → Submit, or \`npx eas-cli submit --id <build id>\` on the Mac)."
+              echo "2. In a PR, add every runtime.version above to \`apps/pickup-native/ota-runtimes.json\` (extraRuntimes). Keep \`1.0.3\` until the old fleet has migrated."
+              echo "3. Once the store release is live, check that the OTA workflow's verify step reports each runtime."
+            else
+              echo "No build JSON was produced. Check the log of the EAS build step."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -s "$F" ]; then
+            jq -e 'type == "array" and length > 0 and all(.[]; . != null and .status == "FINISHED")' "$F" > /dev/null \
+              || { echo "::error::Not every EAS build finished successfully. See the summary."; exit 1; }
+          fi

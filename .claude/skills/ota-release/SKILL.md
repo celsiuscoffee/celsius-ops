@@ -114,9 +114,14 @@ matter how current the update channel is. Only a new binary fixes that.
 1. Bump `version` / `ios.buildNumber` / `android.versionCode` in the app's
    `app.json` (`eas.json` uses `appVersionSource: "local"`, so these are the
    source of truth).
-2. Build from `main` so the embedded bundle is current:
-   `cd apps/<app> && npm ci && npx eas build --platform all --profile production`
-3. Submit: `npx eas submit --platform android|ios --profile production`.
+2. Build from `main` so the embedded bundle is current. For pickup-native, use
+   the **`pickup-native store build`** workflow (Actions → Run workflow, branch
+   `main`, platform all/ios/android): it refuses non-main refs, waits for EAS,
+   and its job summary lists each build's `runtime.version` and build page. Any
+   app by hand: `cd apps/<app> && npm ci && npx eas build --platform all --profile production`
+3. Submit: from the EAS build page, or `npx eas submit --platform android|ios --profile production`
+   on the Mac (the Play service-account key path in `eas.json` is a local Mac
+   path, so the workflow deliberately does not submit).
 4. **Read the new build's runtimeVersion off the EAS build page and add it to
    that app's `ota-runtimes.json`.** Do not guess it from a local
    `fingerprint:generate` — the build's own value is authoritative. Skipping
@@ -203,3 +208,18 @@ the sections above._
   cause was `apps/order` writing phones raw (`0…`) while looking them up as
   `+60…` — a server fix that needed no OTA at all. Delivery bugs and display
   bugs can produce the same screenshot; prove which one you have first.
+
+- 2026-12-04 — **Stale embedded bundles must be unreachable, not just rare.**
+  Even with a current OTA, a phone shows the binary's EMBEDDED bundle on a
+  fresh install, a store update to the same binary, a crash rollback, or a lost
+  update cache. The 1.0.3 binary's embedded bundle predates the current Orders
+  screen, so those launches brought back the "old Orders page" with no OTA at
+  fault (the served 1.0.3 OTA from `7140036` has the tabs). Customers cannot be
+  asked to reinstall. The fix is two-part and both parts ride a store binary
+  that arrives by store auto-update: (1) build from main so the embedded bundle
+  is current; (2) `updates.checkAutomatically: "ON_LOAD"` +
+  `updates.fallbackToCacheTimeout: 10000` in pickup-native `app.json`, so a
+  launch waits up to 10 s for the newest OTA instead of painting the embedded
+  one (verified by prebuild: `EXPO_UPDATES_LAUNCH_WAIT_MS=10000`). Both are
+  native config, so they change the fingerprint. Record the build's runtime in
+  `ota-runtimes.json`.

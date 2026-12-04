@@ -11,6 +11,21 @@ current month.
 
 ## Verified facts
 
+- 2026-12-04 (b) — **#1269 MERGED (squash `f0f18f2`) and live** on
+  order.celsiuscoffee.com (Vercel prod READY, no runtime errors). The owner then
+  reported the *native* app still "regressing to the old Orders page". Findings:
+  the served OTA for runtime 1.0.3 is built from `7140036` and HAS the In
+  progress / Past orders tabs. The old page appears only when a phone runs the
+  1.0.3 binary's EMBEDDED bundle: fresh install, store update to the same
+  binary, crash rollback (ErrorRecovery), or lost update cache. Fix without
+  reinstalls (branch `claude/build-reversion-issue-b0ow08`): new
+  `.github/workflows/pickup-native-build.yml` (manual, main only, EAS
+  production build, no submit) plus `updates.checkAutomatically: ON_LOAD` and
+  `fallbackToCacheTimeout: 10000` in pickup-native app.json. Both reach
+  customers as an ordinary store auto-update to 1.0.4. **Unverified:** whether
+  the 26 Nov OTA crashes on some phones (which would roll them back to
+  embedded). Needs Sentry, which refused the saved sign-in: owner to
+  re-authorize Sentry in claude.ai connector settings.
 - 2026-12-04 — **#1284 MERGED** (`c280cc2`): Money › Today, staff Pay view, manager
   approvals on the phone, WhatsApp login codes (off until Meta approves
   `celsius_login_code` and an owner picks WhatsApp in Office › Integrations). Owner
@@ -3272,6 +3287,15 @@ _Format: `YYYY-MM-DD — <symptom> — <evidence> — <hypothesis/fix> — <bloc
   windows is the error bar on the conclusion.
 
 ## Resume pointer
+
+- 2026-12-04 — **pickup-native 1.0.4 store build is the open item.** After the
+  build PR merges: owner runs Actions → "pickup-native store build" on main →
+  submits both builds from EAS → adds each build's `runtime.version` (from the
+  job summary) to `apps/pickup-native/ota-runtimes.json` in a PR, keeping
+  `1.0.3`. Then confirm the next OTA run's verify step lists the new runtimes.
+  Merging the build PR also fires the pickup-native OTA (app.json changed);
+  that is safe because the publish to 1.0.3 still runs and the fingerprint
+  publish only reaches binaries that do not exist yet.
 
 - 2026-10-05 — **15 PRs (#1245–1261 excl. #1252, #1258) on hourly monitoring;
   all green, all draft, main baseline unchanged at b1aa44728a1df738e16373da7e5511e3d64db75e.**
