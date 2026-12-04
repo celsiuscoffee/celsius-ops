@@ -47,6 +47,13 @@ current month.
   `celsius-pickup-app` (order) already holds WHATSAPP_PHONE_NUMBER_ID/ACCESS_TOKEN in
   production (verified via Vercel). Not done: pickup-native support/privacy copy still
   says "sent by SMS" (a customer OTA; order web copy updated).
+- 2026-12-04 — **Pickup-app orders failing on duplicate order numbers (~1 in 4).**
+  `/api/orders` drew `C-` + 4 random digits once; ~2,470 of the 10,000 are used,
+  so 6 inserts in 20h hit `orders_order_number_key` → "Failed to create order".
+  Fix: retry up to 8 times on that constraint only. The space keeps filling —
+  revisit the format when used numbers pass ~7,000 (owner/barista call-out).
+  Also seen: 25 FPX orders in 7 days failed with Stripe `payment_method_not_available`
+  (~9% of Stripe FPX attempts; bank offline at Stripe/FPX side, not our code).
 - 2026-12-04 — **iPay88 PaymentIds corrected; the 4538-style codes were WRONG.**
   From the owner's screenshots of the ADAPTIS PaymentId page: card 2, FPX 16 (any
   bank), TNG 538, Boost 210, GrabPay 523, ShopeePay 801; no DuitNow/Apple/Google Pay.
