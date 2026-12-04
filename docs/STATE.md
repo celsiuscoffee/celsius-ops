@@ -47,6 +47,16 @@ current month.
   `celsius-pickup-app` (order) already holds WHATSAPP_PHONE_NUMBER_ID/ACCESS_TOKEN in
   production (verified via Vercel). Not done: pickup-native support/privacy copy still
   says "sent by SMS" (a customer OTA; order web copy updated).
+- 2026-12-04 — **iPay88 PaymentIds corrected; the 4538-style codes were WRONG.**
+  From the owner's screenshots of the ADAPTIS PaymentId page: card 2, FPX 16 (any
+  bank), TNG 538, Boost 210, GrabPay 523, ShopeePay 801; no DuitNow/Apple/Google Pay.
+  Vercel `IPAY88_PAYMENT_IDS` (celsius-pickup-app, production) updated and redeployed
+  (`dpl_3kvKhNkTmiNzLMbE8iCJrQde681Q`, READY). The 03:44Z test would also have failed
+  on PaymentId 4538 (expected ADAPTIS 220004) once past the whitelist. ADAPTIS error
+  codes saved at `docs/design/ipay88-error-codes.md`; payment-qa skill now triages
+  `ipay88_failed:` reasons by code family. **Still unverified against the real spec:**
+  request/response signature strings, entry/requery URLs and the field that carries
+  the error code — owner to send API Reference screenshots (page 2057961474).
 - 2026-12-04 — **TNG switched to iPay88 in prod** (`payment_gateway_config` tng →
   ipay88, enabled, 03:44Z, owner's go). It is per METHOD, not per outlet: all three
   outlets, each settling to its own merchant (MM26330009/07/08, confirmed by NTT
@@ -3287,6 +3297,13 @@ _Format: `YYYY-MM-DD — <symptom> — <evidence> — <hypothesis/fix> — <bloc
   windows is the error bar on the conclusion.
 
 ## Resume pointer
+
+- 2026-12-04 — **iPay88 TNG: waiting on NTT DATA** (whitelist of the 3 callback/webhook
+  paths on all 3 merchants + risk approval; the owner sends the onboarding PDF). Before
+  re-enabling TNG: compare the API Reference screenshots against
+  `apps/order/src/lib/ipay88/client.ts` (signatures, URLs, response fields, requery).
+  Then `update payment_gateway_config set enabled=true where method_id='tng'` with the
+  owner's go, owner runs one test order, verify the order row settles.
 
 - 2026-12-04 — **pickup-native 1.0.4 store build is the open item.** After the
   build PR merges: owner runs Actions → "pickup-native store build" on main →

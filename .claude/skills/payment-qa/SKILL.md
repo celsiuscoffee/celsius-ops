@@ -37,6 +37,13 @@ order. The sweep below is designed to catch every link in that chain.
      same table/phone within ~15 min → recovered; count but OK.
    - `rm_expired` with NO recovery → lost customer. Investigate: webhook
      health (step 3) and RM latency (step 4) decide whose fault.
+   - `ipay88_failed: <ErrDesc>` (methods switched to iPay88) → classify by
+     the 6-digit ADAPTIS error code's first two digits (full table:
+     `docs/design/ipay88-error-codes.md`): `10` request/signature/URL =
+     OUR defect (100004 signature, 100005 URL not whitelisted); `22`
+     merchant/PaymentId not enabled = NTT DATA config (220004 wrong or
+     unenabled PaymentId); `20`/`21`, 400011–400013 = customer; `30` risk,
+     `40` other, `999999` = gateway → escalate to NTT DATA.
 3. **Webhook health** — logs for `POST /api/payments/webhook`: any
    `sig verify threw`, `signature did not verify`, non-2xx, or
    `[rmkey] parsed=FAILED` → OUR defect, fix path below. Silence in logs +
@@ -73,3 +80,11 @@ order. The sweep below is designed to catch every link in that chain.
 - Any stuck order, paid-but-failed hit, or our-defect found.
 - Gateway failure spike (≥3 gateway-attributed failures in the window).
 - A method breaches the 3× baseline rule with a disable recommendation.
+
+## Lessons
+
+- iPay88/ADAPTIS (2026-12-04): a PaymentId that is wrong or not enabled on the
+  merchant fails at the gateway with 220004, not in our code — check
+  `IPAY88_PAYMENT_IDS` against the ADAPTIS PaymentId page first. "Response URL
+  Not White Listed" / 100005 means NTT DATA has not whitelisted the
+  order.celsiuscoffee.com callback/webhook paths for that merchant.
