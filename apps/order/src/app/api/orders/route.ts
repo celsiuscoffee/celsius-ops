@@ -57,6 +57,13 @@ function generateOrderNumber(): string {
   return `C-${String(Math.floor(Math.random() * 9999)).padStart(4, "0")}`;
 }
 
+const ORDER_NUMBER_ATTEMPTS = 8;
+
+/** True only for a clash on the order number, not any other unique key. */
+function isOrderNumberCollision(err: { code?: string; message?: string } | null): boolean {
+  return err?.code === "23505" && (err.message ?? "").includes("orders_order_number_key");
+}
+
 // Catalog reward resolution + validation + discount now live in
 // @celsius/shared resolveOrderReward (resolveCatalogReward), shared by
 // QR-table (/api/checkout/initiate), native pickup (this route), and the
@@ -356,8 +363,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const orderNumber        = generateOrderNumber();
-
     // ── Server-authoritative subtotal ───────────────────────────────────────
     // SECURITY: never trust the client `total` for the charged amount. Look up
     // each product's real price from the DB and recompute base × qty, adding
@@ -615,41 +620,52 @@ export async function POST(request: NextRequest) {
     const tierMul      = loyaltyId ? await getTierMultiplier(loyaltyId) : 1;
     const pointsToEarn = Math.round(basePoints * tierMul);
 
-    const { data, error: orderError } = await supabase
-      .from("orders")
-      .insert({
-        order_number:           orderNumber,
-        store_id:               selectedStore.id,
-        status:                 "pending",
-        payment_method:         paymentMethod,
-        subtotal:               subtotalSen,
-        discount_amount:        voucherDiscountSen,
-        voucher_code:           voucherCode ?? null,
-        reward_discount_amount: rewardDiscountSenAmt,
-        reward_id:              rewardId ?? null,
-        reward_name:            rewardName ?? null,
-        wallet_voucher_id:      walletVoucherId ?? null,
-        sst_amount:             sstSen,
-        first_order_discount_amount: fodDiscountSen,
-        // Promotion-engine discounts (auto, tier-perk, reward-link)
-        // — previously thrown away after computing `afterDiscount`,
-        // leaving customers staring at "Total RM 4.72" against an
-        // RM 8.90 line item with no idea where the gap went. Persist
-        // it so the order detail screen can render the breakdown.
-        promo_discount:         promoDiscountSen,
-        promo_name:             promoName,
-        total:                  totalSen,
-        customer_phone:         loyaltyPhone ?? null,
-        loyalty_phone:          loyaltyPhone ?? null,
-        loyalty_id:             loyaltyId ?? null,
-        loyalty_points_earned:  pointsToEarn,
-        pickup_at:              pickupAt,
-        order_type:             orderType,
-        table_number:           tableNumber,
-        source:                 orderSource,    // origin attribution (app vs web)
-      } as Record<string, unknown>)
-      .select()
-      .single();
+    const orderRow = {
+      store_id:               selectedStore.id,
+      status:                 "pending",
+      payment_method:         paymentMethod,
+      subtotal:               subtotalSen,
+      discount_amount:        voucherDiscountSen,
+      voucher_code:           voucherCode ?? null,
+      reward_discount_amount: rewardDiscountSenAmt,
+      reward_id:              rewardId ?? null,
+      reward_name:            rewardName ?? null,
+      wallet_voucher_id:      walletVoucherId ?? null,
+      sst_amount:             sstSen,
+      first_order_discount_amount: fodDiscountSen,
+      // Promotion-engine discounts (auto, tier-perk, reward-link)
+      // — previously thrown away after computing `afterDiscount`,
+      // leaving customers staring at "Total RM 4.72" against an
+      // RM 8.90 line item with no idea where the gap went. Persist
+      // it so the order detail screen can render the breakdown.
+      promo_discount:         promoDiscountSen,
+      promo_name:             promoName,
+      total:                  totalSen,
+      customer_phone:         loyaltyPhone ?? null,
+      loyalty_phone:          loyaltyPhone ?? null,
+      loyalty_id:             loyaltyId ?? null,
+      loyalty_points_earned:  pointsToEarn,
+      pickup_at:              pickupAt,
+      order_type:             orderType,
+      table_number:           tableNumber,
+      source:                 orderSource,    // origin attribution (app vs web)
+    };
+
+    // Order numbers are short (C-1234) so baristas can call them out, which
+    // means they collide: with ~2,500 of the 10,000 already used, about one
+    // insert in four hit orders_order_number_key and the customer got
+    // "Failed to create order". Draw a fresh number and retry on that
+    // unique violation only.
+    let data: unknown = null;
+    let orderError: { code?: string; message?: string } | null = null;
+    for (let attempt = 0; attempt < ORDER_NUMBER_ATTEMPTS; attempt++) {
+      ({ data, error: orderError } = await supabase
+        .from("orders")
+        .insert({ ...orderRow, order_number: generateOrderNumber() } as Record<string, unknown>)
+        .select()
+        .single());
+      if (!isOrderNumberCollision(orderError)) break;
+    }
 
     if (orderError || !data) {
       console.error("Order insert error:", orderError);
