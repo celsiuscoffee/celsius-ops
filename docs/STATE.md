@@ -47,6 +47,23 @@ current month.
   `celsius-pickup-app` (order) already holds WHATSAPP_PHONE_NUMBER_ID/ACCESS_TOKEN in
   production (verified via Vercel). Not done: pickup-native support/privacy copy still
   says "sent by SMS" (a customer OTA; order web copy updated).
+- 2026-12-04 (late) — **Payment routing changed by the owner; Stripe now only for wallets.**
+  Live `payment_gateway_config` since 07:40Z: card, fpx, tng, boost, shopeepay,
+  grabpay → `revenue_monster` (enabled); apple_pay + google_pay → `stripe` (enabled,
+  were off since 11 Jun with no recorded reason). Stripe keys/code untouched —
+  rollback is one UPDATE. **RM verified working again:** OAuth/token + checkout
+  creation OK (C-3270, owner abandoned → correctly rm_expired, no money), and a real
+  customer TNG order **C-KUJP19 (RM50.70) settled via RM** (ref 261204084322300413,
+  pending→preparing in ~75s). Cause of the 24 Nov RM outage still unknown (RM keys
+  unchanged since May; logs expired; Sentry/Stripe connectors need owner re-auth).
+  `RmPayout` table is EMPTY — the daily payout sync has never stored a row; untriaged.
+  **Direct wallet sheets:** #1294 (merged, OTA to 1.0.3 confirmed) — Apple Pay on
+  iOS calls `confirmPlatformPayPayment` instead of PaymentSheet; owner confirmed the
+  native sheet opens. create-payment-intent now returns `amount` (sen) for the sheet.
+  #1295 (draft) does the same for Google Pay on Android; Google Pay has never taken a
+  live payment (1 failed in May) — needs an Android test before merge. #1293 merged:
+  `/api/orders` retries the C-#### insert on `orders_order_number_key`.
+  Owner's Apple Pay tests C-0053/C-8301/C-0676 were deliberately abandoned.
 - 2026-12-04 — **Pickup-app orders failing on duplicate order numbers (~1 in 4).**
   `/api/orders` drew `C-` + 4 random digits once; ~2,470 of the 10,000 are used,
   so 6 inserts in 20h hit `orders_order_number_key` → "Failed to create order".
@@ -3304,6 +3321,12 @@ _Format: `YYYY-MM-DD — <symptom> — <evidence> — <hypothesis/fix> — <bloc
   windows is the error bar on the conclusion.
 
 ## Resume pointer
+
+- 2026-12-04 (late) — **Payments:** watch the first days of all-RM routing (card/FPX
+  volume is ~35/day; any `rm_expired` with money taken = the old RM problem → move
+  card/fpx/grabpay back to stripe). #1295 Google Pay direct sheet: merge only after an
+  Android test pays. Investigate the empty `RmPayout` sync. iPay88 still waits on NTT
+  DATA (whitelist + risk approval, Apple Pay PaymentId); TNG is on RM, not iPay88, now.
 
 - 2026-12-04 — **iPay88 TNG: waiting on NTT DATA** (whitelist of the 3 callback/webhook
   paths on all 3 merchants + risk approval; the owner sends the onboarding PDF). Before
