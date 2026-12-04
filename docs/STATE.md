@@ -27,6 +27,24 @@ current month.
   embedded). Needs Sentry, which refused the saved sign-in: owner to
   re-authorize Sentry in claude.ai connector settings.
 
+- 2026-12-04 — **TNG switched to iPay88 in prod** (`payment_gateway_config` tng →
+  ipay88, enabled, 03:44Z, owner's go). It is per METHOD, not per outlet: all three
+  outlets, each settling to its own merchant (MM26330009/07/08, confirmed by NTT
+  DATA email). Context: **Revenue Monster went dark on 2026-11-24** — card/FPX/
+  GrabPay fell back to Stripe (`pi_…`) from 25 Nov and TNG/Boost/ShopeePay had no
+  gateway at all (0 TNG orders after 22 Nov vs ~290/month before). Not a code
+  change (no merge 22–26 Nov); cause unknown, owner asked. Live config before the
+  switch: card/fpx/grabpay → stripe on; tng/boost/shopeepay → RM off; apple/google
+  off; no duitnow row. Prod DB = Supabase `celsius-ops` (kqdcdhpnyuwrxqhbuyfl).
+  iPay88 Confluence (ndes-my.atlassian.net) unreachable from the Default env and
+  likely login-walled — asked owner for PDF exports.
+  **First live test (owner, 03:44Z, C-5425 Conezion RM4.45):** iPay88 accepted the
+  request (merchant code, PaymentId 4538, amount) and opened the TNG page, then
+  refused: "Invalid Response URL OR Response URL Not White Listed" (ref
+  20261204_428619561). NTT DATA must whitelist order.celsiuscoffee.com +
+  /api/payments/ipay88/callback/{web,app} + /api/payments/ipay88/webhook on all 3
+  merchants. **TNG switched back OFF at 03:46Z** (provider stays ipay88) until they
+  confirm; then re-enable and retest. No money moved; C-5425 left to expire.
 - 2026-12-04 — **"Order page regressed again" = the 2026-10-26 Orders-tab fix
   (PR #1269) was NEVER MERGED.** It sat as a draft awaiting owner approval
   (payments-adjacent: order-create routes) while check-ins stopped; nothing
@@ -241,6 +259,11 @@ current month.
   cleanup-2026-10-30). Still open: placeholders on POs never received
   (group RM37k at 30 Oct; Conezion Q3 RM9,349.56 unconfirmed after evidence
   check) and placeholders on CANCELLED POs are not auto-zeroed on cancel.
+  **2026-12-04 cause found + fixed in code:** the PO-cancel cascade
+  (`orders/[id]` PATCH) deleted only `INV-` placeholders; since numbering moved
+  to `GRNI-<outlet>-<n>` every GRNI placeholder survived the cancel. It now uses
+  `isPlaceholderNumber()`. Placeholders already left on cancelled POs need a
+  one-off prod cleanup (SQL in the PR) — not run; no DB access from that session.
 - 2026-10-30 — **Conezion Q3 COGS: transfers + stock counts are the swing,
   not purchases.** Purchases are real (RM177,760 invoiced ≈ RM176,492 paid
   from the 2644 account). (1) **Stock transfers** never reduce the sender's
