@@ -18,6 +18,10 @@ current month.
   grabpay/shopeepay have PaymentIds. Next: owner switches ONE e-wallet at ONE
   outlet, pays a small real order, confirms it settles to that outlet's Sdn Bhd;
   then ship the parked finance handling (`eec28bf`) before payouts pile up.
+  **2026-12-04:** finance handling ported from `eec28bf` onto main as its own PR
+  (classifier rule `ipay88` CR-only, GL contra 1000-02, IPAY88 in cash-in recon /
+  sales recon / close prep / cashflow / settlement forecast). Bank wording and fee
+  are guesses until the first real payout — re-check both against that line.
 - 2026-11-25 — **PR #1245 (iPay88) repaired** (history of that repair below).
   (1) A 27 Oct session bolted on a fake "NTT Data" client (`lib/ntt-data`,
   invented `api.nttdata.my` endpoint) — NTT DATA eCommerce IS iPay88; removed.
