@@ -11,6 +11,18 @@ current month.
 
 ## Verified facts
 
+- 2026-12-04 — **TNG switched to iPay88 in prod** (`payment_gateway_config` tng →
+  ipay88, enabled, 03:44Z, owner's go). It is per METHOD, not per outlet: all three
+  outlets, each settling to its own merchant (MM26330009/07/08, confirmed by NTT
+  DATA email). Context: **Revenue Monster went dark on 2026-11-24** — card/FPX/
+  GrabPay fell back to Stripe (`pi_…`) from 25 Nov and TNG/Boost/ShopeePay had no
+  gateway at all (0 TNG orders after 22 Nov vs ~290/month before). Not a code
+  change (no merge 22–26 Nov); cause unknown, owner asked. Live config before the
+  switch: card/fpx/grabpay → stripe on; tng/boost/shopeepay → RM off; apple/google
+  off; no duitnow row. Prod DB = Supabase `celsius-ops` (kqdcdhpnyuwrxqhbuyfl).
+  iPay88 Confluence (ndes-my.atlassian.net) unreachable from the Default env and
+  likely login-walled — asked owner for PDF exports.
+
 - 2026-11-26 — **iPay88 MERGED (#1245, squash `7140036`), off by default.** pickup-native
   OTA run #29 green and verified: "runtime 1.0.3 (channel production) confirmed",
   i.e. it reached the in-field store binaries. Nothing routes to iPay88 until a
