@@ -22,6 +22,13 @@ current month.
   off; no duitnow row. Prod DB = Supabase `celsius-ops` (kqdcdhpnyuwrxqhbuyfl).
   iPay88 Confluence (ndes-my.atlassian.net) unreachable from the Default env and
   likely login-walled — asked owner for PDF exports.
+  **First live test (owner, 03:44Z, C-5425 Conezion RM4.45):** iPay88 accepted the
+  request (merchant code, PaymentId 4538, amount) and opened the TNG page, then
+  refused: "Invalid Response URL OR Response URL Not White Listed" (ref
+  20261204_428619561). NTT DATA must whitelist order.celsiuscoffee.com +
+  /api/payments/ipay88/callback/{web,app} + /api/payments/ipay88/webhook on all 3
+  merchants. **TNG switched back OFF at 03:46Z** (provider stays ipay88) until they
+  confirm; then re-enable and retest. No money moved; C-5425 left to expire.
 
 - 2026-11-26 — **iPay88 MERGED (#1245, squash `7140036`), off by default.** pickup-native
   OTA run #29 green and verified: "runtime 1.0.3 (channel production) confirmed",
