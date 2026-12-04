@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   User, ChevronRight, LogOut, Phone, ShoppingBag, Sparkles,
   Settings as SettingsIcon, CircleHelp, Shield, Pencil,
+  FileText, RotateCcw, Store, Building2,
 } from "lucide-react";
 import { TierCarousel } from "./_TierCarousel";
 
@@ -64,6 +65,7 @@ export function AccountView() {
       </header>
 
       {!hydrated ? null : !phone ? (
+        <>
         <SignInForm
           onSignedIn={(p, member, sessionToken) => {
             // Persist phone + member + session token into the SPA's
@@ -92,6 +94,10 @@ export function AccountView() {
             setName(member?.name ?? null);
           }}
         />
+        <div className="px-4 pt-2 pb-6 flex flex-col gap-2">
+          <AboutRows />
+        </div>
+        </>
       ) : (
         <>
         {/* Membership tier carousel — every tier as a swipeable themed
@@ -133,9 +139,7 @@ export function AccountView() {
           <SectionLabel>Preferences</SectionLabel>
           <Row href="/settings" label="Settings" Icon={SettingsIcon} />
 
-          <SectionLabel>About</SectionLabel>
-          <Row href="/support" label="Help & support" Icon={CircleHelp} />
-          <Row href="/privacy" label="Privacy policy" Icon={Shield} />
+          <AboutRows />
 
           <SignOutRow
             onConfirm={() => {
@@ -581,6 +585,21 @@ function SignOutRow({ onConfirm }: { onConfirm: () => void }) {
         </button>
       </div>
     </div>
+  );
+}
+
+// Shown signed in and signed out: policies must be reachable without an account.
+function AboutRows() {
+  return (
+    <>
+      <SectionLabel>About</SectionLabel>
+      <Row href="/support" label="Help & support" Icon={CircleHelp} />
+      <Row href="/contact" label="Contact us" Icon={Building2} />
+      <Row href="/terms" label="Terms & conditions" Icon={FileText} />
+      <Row href="/refund-policy" label="Refund & cancellation policy" Icon={RotateCcw} />
+      <Row href="/pickup-policy" label="Pickup & delivery policy" Icon={Store} />
+      <Row href="/privacy" label="Privacy policy" Icon={Shield} />
+    </>
   );
 }
 
