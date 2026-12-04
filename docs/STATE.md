@@ -211,6 +211,11 @@ current month.
   cleanup-2026-10-30). Still open: placeholders on POs never received
   (group RM37k at 30 Oct; Conezion Q3 RM9,349.56 unconfirmed after evidence
   check) and placeholders on CANCELLED POs are not auto-zeroed on cancel.
+  **2026-12-04 cause found + fixed in code:** the PO-cancel cascade
+  (`orders/[id]` PATCH) deleted only `INV-` placeholders; since numbering moved
+  to `GRNI-<outlet>-<n>` every GRNI placeholder survived the cancel. It now uses
+  `isPlaceholderNumber()`. Placeholders already left on cancelled POs need a
+  one-off prod cleanup (SQL in the PR) — not run; no DB access from that session.
 - 2026-10-30 — **Conezion Q3 COGS: transfers + stock counts are the swing,
   not purchases.** Purchases are real (RM177,760 invoiced ≈ RM176,492 paid
   from the 2644 account). (1) **Stock transfers** never reduce the sender's

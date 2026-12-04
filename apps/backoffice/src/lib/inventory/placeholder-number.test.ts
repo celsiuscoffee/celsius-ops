@@ -4,6 +4,7 @@ import {
   normalizeInvoiceRef,
   numberShape,
   numberShapeMatchesHistory,
+  placeholderIdsOnCancelledPo,
 } from "./placeholder-number";
 
 describe("isPlaceholderNumber", () => {
@@ -72,5 +73,18 @@ describe("normalizeInvoiceRef", () => {
     expect(normalizeInvoiceRef(null)).toBe("");
     expect(normalizeInvoiceRef(undefined)).toBe("");
     expect(normalizeInvoiceRef("")).toBe("");
+  });
+});
+
+describe("placeholderIdsOnCancelledPo", () => {
+  it("drops every placeholder shape, including GRNI- (the cancel cascade used to match INV- only)", () => {
+    const rows = [
+      { id: "a", invoiceNumber: "GRNI-CC001-3272" },
+      { id: "b", invoiceNumber: "GRNI-0071" },
+      { id: "c", invoiceNumber: "INV-1844" },
+      { id: "d", invoiceNumber: "YSIV2609-PUTRAJAYA" },
+      { id: "e", invoiceNumber: null },
+    ];
+    expect(placeholderIdsOnCancelledPo(rows)).toEqual(["a", "b", "c"]);
   });
 });
