@@ -122,7 +122,7 @@ export default function MeScreen() {
   const scoreMeta = allowance?.eligible
     ? `${rm(allowance.totalEarned)} of ${rm(allowance.totalMax)} in ${MONTHS[(allowance.period?.month ?? 1) - 1] ?? ""} · ${
         allowance.period?.daysRemaining ?? 0
-      } ${allowance.period?.daysRemaining === 1 ? "day" : "days"} left`
+      } ${allowance.period?.daysRemaining === 1 ? "day" : "days"} left${allowance.onProbation ? " · not paid on probation" : ""}`
     : "Your KPIs and allowance this month";
 
   const row = (it: Item) => (

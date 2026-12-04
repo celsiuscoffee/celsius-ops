@@ -11,6 +11,18 @@ current month.
 
 ## Verified facts
 
+- 2026-12-04 — **#1284 MERGED** (`c280cc2`): Money › Today, staff Pay view, manager
+  approvals on the phone, WhatsApp login codes (off until Meta approves
+  `celsius_login_code` and an owner picks WhatsApp in Office › Integrations). Owner
+  answers that day: phone sign-in on the 4 approval routes = yes; full-timers paid
+  **by the 3rd**; part-timers' pending OT requests **hidden** from the queue (not
+  rejected, ~190 rows untouched); staff app must score allowances **exactly as Office**.
+- 2026-12-04 — **One allowance engine**: `packages/shared/src/hr/allowances.ts` (moved
+  from Office, incl. `probation.ts`, `fetch-all.ts`). Each app's `lib/hr/allowances.ts`
+  only calls `bindAllowanceEngine({supabase, prisma, computeLateMinutes, mytDateString,
+  getMYTToday})`. The staff copy had drifted: no line edits, no probation flag, no fixed
+  phone target, no fixed allowance. Staff Pay reads `breakdown.onProbation`.
+
 - 2026-12-04 — **Login codes by WhatsApp (on PR #1284 branch), OFF by default.** Switch:
   `app_settings.otp_channel` ('sms' | 'whatsapp'), Office › Settings › Integrations ›
   SMS Gateway › Login codes. Template `celsius_login_code` (AUTHENTICATION, copy-code,
