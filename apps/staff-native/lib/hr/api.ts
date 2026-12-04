@@ -398,7 +398,7 @@ export function fetchMyReviews() {
 // ── Allowances breakdown (Performance Allowance v2) ───
 // One RM pool split into 4 KPI levers (each scored on its own metric, paid in
 // nothing / half / full steps), minus attendance + review deductions. Shape
-// mirrors the server's AllowanceBreakdown in apps/staff/src/lib/hr/allowances.ts.
+// mirrors the server's AllowanceBreakdown in packages/shared/src/hr/allowances.ts.
 export type AllowanceLever = {
   key: "checklist" | "phone" | "serving" | "audit";
   label: string;
@@ -420,6 +420,8 @@ export type AllowanceBreakdown = {
   employmentType: string | null;
   isFullTime: boolean;
   eligible: boolean;
+  /** Scored as normal, but payroll pays nothing until confirmed. */
+  onProbation?: boolean;
   period: {
     year: number;
     month: number;

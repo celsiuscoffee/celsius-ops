@@ -136,8 +136,9 @@ export async function GET() {
       }),
     ]);
 
-    // Probation: scored, not paid, until confirmed (payroll-calculator; probation.ts isOnProbation).
-    const onProbation = !profile.confirmed_at || profile.confirmed_at.slice(0, 10) > monthEnd;
+    // Probation: scored, not paid, until confirmed. The shared engine decides
+    // (the same isOnProbation payroll uses), so the two can't drift.
+    const onProbation = !!breakdown?.onProbation;
     const allowance: NonNullable<PayResponse["monthly"]>["allowance"] = !breakdown
       ? { state: "unavailable" }
       : !breakdown.eligible
