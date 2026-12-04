@@ -45,8 +45,27 @@ export async function GET(req: NextRequest) {
     q = q.eq("user_id", session.id);
   }
 
-  const { data, error } = await q;
+  const { data: raw, error } = await q;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // OT is full-time only, so a part-timer's pending request can never be
+  // approved (POST refuses it). Hide those from the pending queue instead of
+  // rejecting them (owner, 4 Dec 2026): nothing is changed or deleted, and
+  // any other status filter still shows them.
+  let data = raw || [];
+  if (status === "pending" && data.length > 0) {
+    const ids = Array.from(new Set(data.map((r: { user_id: string }) => r.user_id)));
+    const { data: profiles } = await hrSupabaseAdmin
+      .from("hr_employee_profiles")
+      .select("user_id, employment_type")
+      .in("user_id", ids);
+    const notFullTime = new Set(
+      (profiles || [])
+        .filter((p: { employment_type: string | null }) => p.employment_type && p.employment_type !== "full_time")
+        .map((p: { user_id: string }) => p.user_id),
+    );
+    data = data.filter((r: { user_id: string }) => !notFullTime.has(r.user_id));
+  }
 
   // Enrich with staff name
   const userIds = Array.from(new Set((data || []).map((r: { user_id: string }) => r.user_id)));
