@@ -51,6 +51,7 @@ import * as Haptics from "@/lib/haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { RmCheckoutModal } from "../components/RmCheckoutModal";
 import { useStripe } from "@/lib/stripe-shim";
+import { directApplePayAvailable, payWithApplePay } from "@/lib/apple-pay";
 
 // Remember the customer's last-used payment method so the next
 // checkout starts with it pre-selected — Uber Eats-style "collapsed"
@@ -978,6 +979,7 @@ export default function Checkout() {
       let piJson = (await piRes.json()) as {
         clientSecret?:    string;
         paymentIntentId?: string;
+        amount?:          number;
         skipPayment?:     boolean;
         error?:           string;
         type?:            string;
@@ -1007,35 +1009,48 @@ export default function Checkout() {
         );
       }
 
-      stage = "init-payment-sheet";
-      const initRes = await initPaymentSheet({
-        merchantDisplayName: "Celsius Coffee",
-        paymentIntentClientSecret: piJson.clientSecret,
-        applePay: { merchantCountryCode: "MY" },
-        // Google Pay's live-mode "Buying Intent" check denies any AAB that
-        // isn't on the public Play Store (we're still on internal testing).
-        // The Stripe publishable key prefix is the authoritative signal:
-        // pk_test_* → not real money → test wallet is the right surface and
-        // also bypasses the Play Store presence check. pk_live_* keeps the
-        // live wallet so production builds work the moment we hit the public
-        // store. No env toggle needed — flips automatically when keys swap.
-        googlePay: {
-          merchantCountryCode: "MY",
-          currencyCode: "myr",
-          testEnv: (process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "").startsWith("pk_test_"),
-        },
-        defaultBillingDetails: { phone: phoneInput.trim() },
-        returnURL: "celsiuscoffee://stripe-redirect",
-        allowsDelayedPaymentMethods: false,
-      });
-      if (initRes.error) {
-        throw new Error(
-          `${stage} [${initRes.error.code ?? "?"}]: ${initRes.error.message}`
-        );
+      // Apple Pay on iPhone opens the native Apple Pay sheet directly;
+      // everything else (and Apple Pay where the device can't) uses
+      // Stripe's PaymentSheet. The amount comes from the server's
+      // PaymentIntent so the sheet shows exactly what Stripe charges.
+      let presentRes: { error?: { code: string; message: string } };
+      if (
+        selectedMethodId === "apple_pay" &&
+        typeof piJson.amount === "number" &&
+        (await directApplePayAvailable())
+      ) {
+        stage = "apple-pay";
+        presentRes = await payWithApplePay(piJson.clientSecret, piJson.amount);
+      } else {
+        stage = "init-payment-sheet";
+        const initRes = await initPaymentSheet({
+          merchantDisplayName: "Celsius Coffee",
+          paymentIntentClientSecret: piJson.clientSecret,
+          applePay: { merchantCountryCode: "MY" },
+          // Google Pay's live-mode "Buying Intent" check denies any AAB that
+          // isn't on the public Play Store (we're still on internal testing).
+          // The Stripe publishable key prefix is the authoritative signal:
+          // pk_test_* → not real money → test wallet is the right surface and
+          // also bypasses the Play Store presence check. pk_live_* keeps the
+          // live wallet so production builds work the moment we hit the public
+          // store. No env toggle needed — flips automatically when keys swap.
+          googlePay: {
+            merchantCountryCode: "MY",
+            currencyCode: "myr",
+            testEnv: (process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "").startsWith("pk_test_"),
+          },
+          defaultBillingDetails: { phone: phoneInput.trim() },
+          returnURL: "celsiuscoffee://stripe-redirect",
+          allowsDelayedPaymentMethods: false,
+        });
+        if (initRes.error) {
+          throw new Error(
+            `${stage} [${initRes.error.code ?? "?"}]: ${initRes.error.message}`
+          );
+        }
+        stage = "present-payment-sheet";
+        presentRes = await presentPaymentSheet();
       }
-
-      stage = "present-payment-sheet";
-      const presentRes = await presentPaymentSheet();
       if (presentRes.error) {
         if (presentRes.error.code !== "Canceled") {
           // Hard failure (card declined, network, etc.) — route to the
