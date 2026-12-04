@@ -11,6 +11,16 @@ current month.
 
 ## Verified facts
 
+- 2026-12-04 — **Login codes by WhatsApp (on PR #1284 branch), OFF by default.** Switch:
+  `app_settings.otp_channel` ('sms' | 'whatsapp'), Office › Settings › Integrations ›
+  SMS Gateway › Login codes. Template `celsius_login_code` (AUTHENTICATION, copy-code,
+  5 min; override env `WHATSAPP_OTP_TEMPLATE`) is sent to Meta by the owner's tap on
+  that card; WhatsApp can't be picked until Meta says APPROVED. Fallback: a refused
+  WhatsApp send, or a resend within 10 min, goes by SMS. Reviewer 60111111111 untouched.
+  `celsius-pickup-app` (order) already holds WHATSAPP_PHONE_NUMBER_ID/ACCESS_TOKEN in
+  production (verified via Vercel). Not done: pickup-native support/privacy copy still
+  says "sent by SMS" (a customer OTA; order web copy updated).
+
 - 2026-11-26 — **iPay88 MERGED (#1245, squash `7140036`), off by default.** pickup-native
   OTA run #29 green and verified: "runtime 1.0.3 (channel production) confirmed",
   i.e. it reached the in-field store binaries. Nothing routes to iPay88 until a
