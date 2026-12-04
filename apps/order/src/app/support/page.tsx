@@ -57,7 +57,7 @@ export default function SupportPage() {
             Common questions
           </p>
           <Faq q="I didn't receive my OTP code">
-            OTP codes are sent by SMS and usually arrive within 30 seconds. Check signal, wait a minute, then tap Resend code. If still nothing, email us with your phone number.
+            OTP codes are sent by WhatsApp or SMS and usually arrive within 30 seconds. Check signal, wait a minute, then tap Resend code (a resent code always comes by SMS). If still nothing, email us with your phone number.
           </Faq>
           <Faq q="My order didn&apos;t go through">
             If your payment was charged but the order didn&apos;t appear, show your bank notification to a barista at the outlet — they can manually fulfil or refund. For failed payments, no money was taken; just try again.

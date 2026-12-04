@@ -12,6 +12,7 @@
 // middleware via packages/shared/src/index.ts).
 import { timingSafeEqual, randomInt } from 'node:crypto';
 import { sendSMS, resolveSmsProvider, providerAutoPrependsSender } from './sms';
+import { resolveOtpChannel, sendWhatsAppOtp, type OtpChannel } from './whatsapp-otp';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
@@ -26,6 +27,9 @@ export function generateOTP(): string {
 // Document the same phone+code in App Store Connect / Play Console review notes.
 const REVIEWER_PHONE = '60111111111';
 const REVIEWER_OTP = '424242';
+
+/** A second code request inside this window counts as "didn't arrive". */
+const RESEND_WINDOW_MS = 10 * 60 * 1000;
 
 function isReviewerPhone(normalizedPhone: string): boolean {
   return normalizedPhone === REVIEWER_PHONE;
@@ -62,6 +66,24 @@ export async function sendOTP(
   const code = generateOTP();
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes from now
 
+  // WhatsApp first when Office › Integrations says so. A second request for
+  // the same phone within RESEND_WINDOW means the first code never arrived
+  // (Meta accepts messages to numbers without WhatsApp and only reports the
+  // failure later), so a resend always goes by SMS — no app change needed.
+  const channel = await resolveOtpChannel(supabaseAdmin);
+  let isResend = false;
+  if (channel === 'whatsapp') {
+    const { data: recent } = await supabaseAdmin
+      .from('otp_codes')
+      .select('id')
+      .eq('phone', normalizedPhone)
+      .eq('purpose', purpose)
+      .eq('verified', false)
+      .gte('created_at', new Date(Date.now() - RESEND_WINDOW_MS).toISOString())
+      .limit(1);
+    isResend = !!recent && recent.length > 0;
+  }
+
   // Delete any existing unused OTP for this phone+purpose
   await supabaseAdmin
     .from('otp_codes')
@@ -85,6 +107,18 @@ export async function sendOTP(
     return { success: false, error: 'Failed to store OTP' };
   }
 
+  const devCode = process.env.NODE_ENV === 'development' && process.env.EXPOSE_OTP === 'true'
+    ? { _dev_code: code }
+    : {};
+
+  if (channel === 'whatsapp' && !isResend) {
+    const wa = await sendWhatsAppOtp(normalizedPhone, code);
+    if (wa.success) {
+      return { success: true, expiresAt: expiresAt.getTime(), channel: 'whatsapp' as OtpChannel, ...devCode };
+    }
+    console.warn('OTP WhatsApp send failed, falling back to SMS:', wa.error);
+  }
+
   // Resolve the active gateway (app_settings toggle → env fallback). SMS123
   // needs the "RM0 [CelsiusCoffee]" prefix to match approved templates; SMS
   // Niaga prepends its own "RM0 <SenderID>:" at the gateway, so omit ours there
@@ -100,10 +134,9 @@ export async function sendOTP(
   return {
     success: result.success,
     expiresAt: expiresAt.getTime(),
+    channel: 'sms' as OtpChannel,
     // Only expose code in local dev with explicit flag (never in production/staging)
-    ...(process.env.NODE_ENV === 'development' && process.env.EXPOSE_OTP === 'true'
-      ? { _dev_code: code }
-      : {}),
+    ...devCode,
   };
 }
 

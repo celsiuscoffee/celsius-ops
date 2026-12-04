@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { getSession, getSessionFromRequest } from "@/lib/auth";
 import { hrSupabaseAdmin } from "@/lib/hr/supabase";
 import { prisma } from "@/lib/prisma";
 import { resolveVisibleUserIds } from "@/lib/hr/scope";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 // GET /api/hr/overtime-requests?status=pending&user_id=...&from=YYYY-MM-DD&to=YYYY-MM-DD
 export async function GET(req: NextRequest) {
-  const session = await getSession();
+  const session = await getSessionFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
@@ -45,8 +45,27 @@ export async function GET(req: NextRequest) {
     q = q.eq("user_id", session.id);
   }
 
-  const { data, error } = await q;
+  const { data: raw, error } = await q;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // OT is full-time only, so a part-timer's pending request can never be
+  // approved (POST refuses it). Hide those from the pending queue instead of
+  // rejecting them (owner, 4 Dec 2026): nothing is changed or deleted, and
+  // any other status filter still shows them.
+  let data = raw || [];
+  if (status === "pending" && data.length > 0) {
+    const ids = Array.from(new Set(data.map((r: { user_id: string }) => r.user_id)));
+    const { data: profiles } = await hrSupabaseAdmin
+      .from("hr_employee_profiles")
+      .select("user_id, employment_type")
+      .in("user_id", ids);
+    const notFullTime = new Set(
+      (profiles || [])
+        .filter((p: { employment_type: string | null }) => p.employment_type && p.employment_type !== "full_time")
+        .map((p: { user_id: string }) => p.user_id),
+    );
+    data = data.filter((r: { user_id: string }) => !notFullTime.has(r.user_id));
+  }
 
   // Enrich with staff name
   const userIds = Array.from(new Set((data || []).map((r: { user_id: string }) => r.user_id)));
@@ -224,7 +243,7 @@ export async function POST(req: NextRequest) {
 
 // PATCH: manager approves/rejects an OT request
 export async function PATCH(req: NextRequest) {
-  const session = await getSession();
+  const session = await getSessionFromRequest(req);
   if (!session || !["OWNER", "ADMIN", "MANAGER"].includes(session.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

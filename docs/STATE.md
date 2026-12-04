@@ -27,6 +27,15 @@ current month.
   embedded). Needs Sentry, which refused the saved sign-in: owner to
   re-authorize Sentry in claude.ai connector settings.
 
+- 2026-12-04 — **Login codes by WhatsApp (on PR #1284 branch), OFF by default.** Switch:
+  `app_settings.otp_channel` ('sms' | 'whatsapp'), Office › Settings › Integrations ›
+  SMS Gateway › Login codes. Template `celsius_login_code` (AUTHENTICATION, copy-code,
+  5 min; override env `WHATSAPP_OTP_TEMPLATE`) is sent to Meta by the owner's tap on
+  that card; WhatsApp can't be picked until Meta says APPROVED. Fallback: a refused
+  WhatsApp send, or a resend within 10 min, goes by SMS. Reviewer 60111111111 untouched.
+  `celsius-pickup-app` (order) already holds WHATSAPP_PHONE_NUMBER_ID/ACCESS_TOKEN in
+  production (verified via Vercel). Not done: pickup-native support/privacy copy still
+  says "sent by SMS" (a customer OTA; order web copy updated).
 - 2026-12-04 — **TNG switched to iPay88 in prod** (`payment_gateway_config` tng →
   ipay88, enabled, 03:44Z, owner's go). It is per METHOD, not per outlet: all three
   outlets, each settling to its own merchant (MM26330009/07/08, confirmed by NTT
@@ -90,6 +99,17 @@ current month.
   merge, `git diff origin/main --stat` and explain every file outside the PR's scope.
   (4) The 27 Oct CI "failures" never ran (no runner assigned, no logs) — they
   were not code failures; that session wrongly reported "merged, CI passing".
+- 2026-11-20 — **Pay view for staff** (owner "ok", modelled on Gosamē's Staff Pay tab; not merged).
+  Web `/hr/pay` (row under Shifts › Time off and pay, above Payslips) + manager app Me › Time and
+  pay › Pay, both from new read-only `GET /api/hr/pay` (session.id only; pure rules in
+  `apps/staff/src/lib/hr/pay-summary.ts` + test). FT: estimate = profile basic_salary + allowance
+  engine total (0 on probation, `confirmed_at`) + recurring additions; OT in HOURS only (approved by
+  payroll's isOtApproved rule, waiting from hr_overtime_requests pending); last month's run status;
+  payday "by the 7th" unless a run carries `payday`. PT: this/last Mon–Sun week shifts, clocked
+  hours, manager sign-offs (pt-log-state rule), last week's run status. No payroll logic changed.
+  Open: monthly calculator sets no `payday` on runs (run page defaults 3rd, staff assistant says
+  "by the 7th"); staff app's allowance engine copy has drifted from the back office's (no flat
+  allowance, no hand edits); interns shown the weekly view. staff-native part ships by OTA.
 
 - 2026-11-19 — **Staff web + manager app on Celsius UI** (branch claude/hopeful-heisenberg-9eub5y,
   not merged). Web: tabs Today · Checklists · Shifts · Stock · Audit (managers), Me from the
