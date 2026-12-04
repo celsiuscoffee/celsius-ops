@@ -320,6 +320,12 @@ export default function IntegrationsPage() {
   const [smsSaving, setSmsSaving] = useState(false);
   const [smsMsg, setSmsMsg] = useState<string | null>(null);
 
+  // Login-code channel (app_settings.otp_channel) + WhatsApp template status
+  const [otpChannel, setOtpChannel] = useState<"sms" | "whatsapp">("sms");
+  const [waOtp, setWaOtp] = useState<{ configured: boolean; template: string; status: string | null; rejectedReason?: string | null; error?: string } | null>(null);
+  const [waOtpBusy, setWaOtpBusy] = useState(false);
+  const [waOtpMsg, setWaOtpMsg] = useState<string | null>(null);
+
   /* ── Load ──────────────────────────────────────────────────────────────── */
 
   const loadOutlets = useCallback(async () => {
@@ -368,7 +374,19 @@ export default function IntegrationsPage() {
     } catch { /* ignore */ }
   }, []);
 
-  useEffect(() => { loadOutlets(); loadPgConfig(); loadQr(); loadSmsProvider(); }, [loadOutlets, loadPgConfig, loadQr, loadSmsProvider]);
+  const loadOtpChannel = useCallback(async () => {
+    try {
+      const res = await fetch("/api/settings?key=otp_channel");
+      const data = await res.json();
+      setOtpChannel(data === "whatsapp" ? "whatsapp" : "sms");
+    } catch { /* ignore */ }
+    try {
+      const res = await fetch("/api/settings/whatsapp-otp");
+      if (res.ok) setWaOtp(await res.json());
+    } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => { loadOutlets(); loadPgConfig(); loadQr(); loadSmsProvider(); loadOtpChannel(); }, [loadOutlets, loadPgConfig, loadQr, loadSmsProvider, loadOtpChannel]);
 
   /* ── Maybank QR + config sync ──────────────────────────────────────────── */
 
@@ -408,6 +426,41 @@ export default function IntegrationsPage() {
       setSmsMsg("Save failed");
     }
     setSmsSaving(false);
+  }
+
+  async function saveOtpChannel(next: "sms" | "whatsapp") {
+    const prev = otpChannel;
+    setOtpChannel(next);
+    setWaOtpBusy(true);
+    setWaOtpMsg(null);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: "otp_channel", value: next }),
+      });
+      if (!res.ok) throw new Error();
+      setWaOtpMsg("Saved");
+    } catch {
+      setOtpChannel(prev);
+      setWaOtpMsg("Save failed");
+    }
+    setWaOtpBusy(false);
+  }
+
+  async function submitOtpTemplate() {
+    setWaOtpBusy(true);
+    setWaOtpMsg(null);
+    try {
+      const res = await fetch("/api/settings/whatsapp-otp", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Submit failed");
+      setWaOtpMsg("Sent to Meta for approval");
+      await loadOtpChannel();
+    } catch (e) {
+      setWaOtpMsg(e instanceof Error ? e.message : "Submit failed");
+    }
+    setWaOtpBusy(false);
   }
 
   /** Read a File as a data: URL. We store the Maybank poster image
@@ -678,6 +731,63 @@ export default function IntegrationsPage() {
             </p>
           )}
           {smsMsg && <p className="text-xs text-text-2">{smsMsg}</p>}
+
+          {/* Login and redeem codes: WhatsApp first, SMS fallback */}
+          <div className="border-t border-line pt-4 space-y-3">
+            <div>
+              <div className="text-sm font-medium text-text">Login codes</div>
+              <p className="text-xs text-text-2">
+                How customers get their login and redeem codes. With WhatsApp on, a code that fails
+                on WhatsApp, or a resend within 10 minutes, goes by SMS.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              {([
+                { id: "sms", label: "SMS only", note: "Every code goes through the SMS gateway above" },
+                { id: "whatsapp", label: "WhatsApp first", note: `Template ${waOtp?.template ?? "celsius_login_code"} · SMS as fallback` },
+              ] as const).map((opt) => {
+                const active = otpChannel === opt.id;
+                const blocked = opt.id === "whatsapp" && waOtp?.status !== "APPROVED";
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => saveOtpChannel(opt.id)}
+                    disabled={waOtpBusy || (blocked && !active)}
+                    className={`flex items-center justify-between rounded-lg border px-4 py-3 text-left transition-colors disabled:opacity-60 ${active ? "border-brand bg-brand-soft" : "border-line bg-surface hover:bg-sunken"}`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-text">{opt.label}</div>
+                      <div className="text-xs text-text-2 truncate">{opt.note}</div>
+                    </div>
+                    {active && <CheckCircle2 className="h-4 w-4 text-brand-text shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-text-2">
+              <span>
+                Template:{" "}
+                {!waOtp ? "checking…"
+                  : !waOtp.configured ? "WhatsApp is not set up in Office"
+                  : waOtp.status === "APPROVED" ? "approved by Meta"
+                  : waOtp.status === "PENDING" ? "waiting for Meta"
+                  : waOtp.status === "REJECTED" ? `rejected by Meta${waOtp.rejectedReason ? ` (${waOtp.rejectedReason})` : ""}`
+                  : waOtp.status === "NOT_SUBMITTED" ? "not sent to Meta yet"
+                  : waOtp.error ? `can't check (${waOtp.error})`
+                  : (waOtp.status ?? "unknown").toLowerCase()}
+              </span>
+              {waOtp?.configured && (waOtp.status === "NOT_SUBMITTED" || waOtp.status === "REJECTED") && (
+                <button
+                  onClick={submitOtpTemplate}
+                  disabled={waOtpBusy}
+                  className="rounded-md border border-line bg-surface px-2.5 py-1 font-medium text-text hover:bg-sunken disabled:opacity-60"
+                >
+                  Send template to Meta
+                </button>
+              )}
+            </div>
+            {waOtpMsg && <p className="text-xs text-text-2">{waOtpMsg}</p>}
+          </div>
         </div>
       </SectionCard>
 
