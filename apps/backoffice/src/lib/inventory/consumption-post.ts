@@ -2,7 +2,10 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@celsius/db";
 import { reasonMarker, type ConsumptionResult } from "@/lib/inventory/consumption";
 import { isOpenMytDay } from "@/lib/inventory/myt-date";
-import { expandSoldLines, type RecipeLine as ExpandRecipeLine } from "@celsius/db";
+import { expandSoldLine, type RecipeLine as ExpandRecipeLine } from "@celsius/db";
+import { fetchSoldLines, loadPackagingRules } from "@/lib/inventory/report-sales";
+import { expandPackagingForLine, expandPerOrderPackaging, toServiceMode } from "@/lib/inventory/packaging-expand";
+import { classifyInHouse, dropCountedUsage, explodePrep, type PrepRecipeLite } from "@/lib/inventory/prep-expand";
 
 // DB orchestration for the consumption engine (pure expansion in
 // @celsius/db/recipe-expand, shared with the variance tooling).
@@ -21,23 +24,6 @@ import { expandSoldLines, type RecipeLine as ExpandRecipeLine } from "@celsius/d
 // ignoring after it, and writes no audit rows. This engine covers both
 // channels, honours modifier scoping / oat substitution / service mode via
 // expandSoldLine, and leaves a StockAdjustment per product per day.
-
-/**
- * Compute (and, when live, post) one outlet's consumption for a single MYT day.
- * `[dayStartUtc, dayEndUtc)` must bound that MYT day. Never throws on a single
- * outlet — caller aggregates results.
- */
-// Money-received statuses for the pickup `orders` table (mirrors
-// PICKUP_PAID_STATUSES in api/sales/_lib/unified-sales.ts): a paid order is
-// prepared, so its ingredients are consumed even if not yet collected.
-const PICKUP_STATUSES = ["paid", "preparing", "ready", "collected", "completed"];
-
-type SoldRow = {
-  menu_id: string | null;
-  qty: number;
-  modifiers: unknown;
-  order_type: string | null;
-};
 
 /**
  * Transaction-scoped twin of lib/stock adjustStockBalance(…, null): decrement
@@ -66,19 +52,123 @@ async function decrementCanonicalBalance(tx: Prisma.TransactionClient, outletId:
   });
 }
 
-/** Map a channel's order_type to the recipe serviceMode gate. */
-function toServiceMode(orderType: string | null): "DINE_IN" | "TAKEAWAY" | null {
-  if (orderType === "dine_in") return "DINE_IN";
-  if (orderType === "takeaway" || orderType === "pickup") return "TAKEAWAY";
-  return null; // unknown channel: serviceMode-scoped lines still apply (see expandSoldLine)
+// Window for judging whether a prepped product arrives ready-made: deliveries
+// over this span are compared with what sales use over the same span.
+const PREP_SOURCED_WINDOW_DAYS = 30;
+
+/**
+ * Prep recipes for the products about to be consumed, and which of them this
+ * outlet makes in-house (classifyInHouse). Walks nested prep so a prepped
+ * input of a prepped product is loaded too.
+ */
+async function loadInHousePrep(
+  outletId: string,
+  dayUse: Map<string, number>,
+  asOf: Date,
+): Promise<{ recipes: Map<string, PrepRecipeLite>; inHouse: Set<string> }> {
+  const recipes = new Map<string, PrepRecipeLite>();
+  let frontier = [...dayUse.keys()];
+  for (let depth = 0; depth < 3 && frontier.length; depth++) {
+    const rows = await prisma.productRecipe.findMany({
+      where: { outputProductId: { in: frontier.filter((id) => !recipes.has(id)) }, isActive: true },
+      select: { outputProductId: true, yieldQuantity: true, items: { select: { productId: true, quantityUsed: true } } },
+    });
+    for (const r of rows) {
+      recipes.set(r.outputProductId, {
+        yieldQuantity: Number(r.yieldQuantity),
+        items: r.items.map((i) => ({ productId: i.productId, quantityUsed: Number(i.quantityUsed) })),
+      });
+    }
+    frontier = rows.flatMap((r) => r.items.map((i) => i.productId));
+  }
+  if (recipes.size === 0) return { recipes, inHouse: new Set() };
+
+  // Nested prepped inputs have no direct sales use; give them the use implied
+  // by their parent so they are judged on the same footing.
+  const use = new Map(dayUse);
+  for (const [out, r] of recipes) {
+    const parentUse = use.get(out) ?? 0;
+    if (parentUse <= 0 || r.yieldQuantity <= 0) continue;
+    for (const it of r.items) {
+      if (recipes.has(it.productId)) use.set(it.productId, (use.get(it.productId) ?? 0) + (it.quantityUsed * parentUse) / r.yieldQuantity);
+    }
+  }
+
+  const since = new Date(asOf.getTime() - PREP_SOURCED_WINDOW_DAYS * 86_400_000);
+  const outputs = [...recipes.keys()];
+  const [received, transferred] = await Promise.all([
+    prisma.receivingItem.findMany({
+      where: { productId: { in: outputs }, receiving: { outletId, receivedAt: { gte: since, lt: asOf } } },
+      select: { productId: true, receivedQty: true, productPackage: { select: { conversionFactor: true } } },
+    }),
+    prisma.stockTransferItem.findMany({
+      where: {
+        productId: { in: outputs },
+        transfer: { toOutletId: outletId, status: { not: "CANCELLED" }, createdAt: { gte: since, lt: asOf } },
+      },
+      select: { productId: true, quantity: true, productPackage: { select: { conversionFactor: true } } },
+    }),
+  ]);
+  const sourcedBase = new Map<string, number>();
+  const factor = (p: { conversionFactor: unknown } | null) => {
+    const f = p ? Number(p.conversionFactor) : 1;
+    return Number.isFinite(f) && f > 0 ? f : 1;
+  };
+  for (const r of received) {
+    sourcedBase.set(r.productId, (sourcedBase.get(r.productId) ?? 0) + Number(r.receivedQty) * factor(r.productPackage));
+  }
+  for (const t of transferred) {
+    sourcedBase.set(t.productId, (sourcedBase.get(t.productId) ?? 0) + Number(t.quantity) * factor(t.productPackage));
+  }
+  return {
+    recipes,
+    inHouse: classifyInHouse({ outputs, dailyUse: use, sourcedBase, windowDays: PREP_SOURCED_WINDOW_DAYS }),
+  };
 }
 
+/**
+ * product → the latest moment a stock count captured it, for counts at this
+ * outlet from the start of the posting day up to now. A count overwrites the
+ * balance, so sales before that moment must not be deducted again.
+ */
+async function loadCountCutoffs(outletId: string, from: Date): Promise<Map<string, Date>> {
+  const counts = await prisma.stockCount.findMany({
+    where: {
+      outletId,
+      status: { in: ["SUBMITTED", "REVIEWED"] },
+      OR: [{ finalizedAt: { gte: from } }, { finalizedAt: null, submittedAt: { gte: from } }],
+    },
+    select: {
+      finalizedAt: true,
+      submittedAt: true,
+      items: { where: { countedQty: { not: null } }, select: { productId: true, countedAt: true } },
+    },
+  });
+  const cutoff = new Map<string, Date>();
+  for (const c of counts) {
+    const applied = c.finalizedAt ?? c.submittedAt;
+    if (!applied) continue;
+    for (const it of c.items) {
+      // The moment the item was counted, else when the count was applied.
+      const at = it.countedAt && it.countedAt <= applied ? it.countedAt : applied;
+      const prev = cutoff.get(it.productId);
+      if (!prev || at > prev) cutoff.set(it.productId, at);
+    }
+  }
+  return cutoff;
+}
+
+/**
+ * Compute (and, when live, post) one outlet's consumption for a single MYT day.
+ * `[dayStartUtc, dayEndUtc)` must bound that MYT day. Never throws on a single
+ * outlet — caller aggregates results.
+ */
 export async function postOutletConsumption(opts: {
   outletId: string;
   outletName: string;
-  // POS-native slug (pos_orders.outlet_id, e.g. "outlet-sa") — Outlet.loyaltyOutletId.
+  /** @deprecated sales are read by outletId via fetchSoldLines; kept for callers. */
   loyaltyOutletId?: string | null;
-  // Pickup app store id (orders.store_id) — Outlet.pickupStoreId.
+  /** @deprecated see loyaltyOutletId. */
   pickupStoreId?: string | null;
   date: string;
   dayStartUtc: Date;
@@ -100,71 +190,45 @@ export async function postOutletConsumption(opts: {
   // in shadow mode no matter the flag.
   const live = opts.live && !!opts.systemUserId;
 
-  // Per-LINE sales for the MYT day — not aggregated by menu, because the
-  // modifiers on each line decide which recipe rows apply (temperature doses,
-  // oat substitution, Extra Shot). Menu resolution prefers the catalog link
-  // (Menu.storehubId = product_id) and falls back to the name join the
-  // variance tooling validated at 99.3% unit coverage; LATERAL + LIMIT 1 so a
-  // line can never fan out across two menus. POS quantities are net of
-  // refunds; the app table has no partial refunds.
-  const sales = await prisma.$queryRaw<SoldRow[]>`
-    SELECT m.id AS menu_id,
-           (i.quantity - COALESCE(i.refunded_quantity, 0))::float AS qty,
-           i.modifiers,
-           o.order_type
-    FROM pos_order_items i
-    JOIN pos_orders o ON o.id = i.order_id
-    LEFT JOIN LATERAL (
-      SELECT mm.id FROM "Menu" mm
-      WHERE mm."storehubId" = i.product_id
-         OR lower(btrim(mm.name)) = lower(btrim(i.product_name))
-      ORDER BY (mm."storehubId" = i.product_id) DESC, mm."isActive" DESC, mm."updatedAt" DESC
-      LIMIT 1
-    ) m ON true
-    WHERE o.outlet_id = ${opts.loyaltyOutletId ?? ""}
-      AND o.status = 'completed' AND o.refund_of_order_id IS NULL
-      AND o.created_at >= ${dayStartUtc} AND o.created_at < ${dayEndUtc}
-    UNION ALL
-    SELECT m.id,
-           i.quantity::float,
-           i.modifiers,
-           o.order_type
-    FROM order_items i
-    JOIN orders o ON o.id = i.order_id
-    LEFT JOIN LATERAL (
-      SELECT mm.id FROM "Menu" mm
-      WHERE mm."storehubId" = i.product_id
-         OR lower(btrim(mm.name)) = lower(btrim(i.product_name))
-      ORDER BY (mm."storehubId" = i.product_id) DESC, mm."isActive" DESC, mm."updatedAt" DESC
-      LIMIT 1
-    ) m ON true
-    WHERE o.store_id = ${opts.pickupStoreId ?? ""}
-      AND o.status = ANY(${PICKUP_STATUSES})
-      AND o.created_at >= ${dayStartUtc} AND o.created_at < ${dayEndUtc}`;
+  // Per-LINE sales for the MYT day from BOTH channels (POS counter + Grab,
+  // and the customer app: table-QR dine-in + pickup), via the same reader the
+  // COGS and usage-variance reports use — so the stock that comes off the
+  // shelf is exactly what the variance report expects to come off. Lines are
+  // kept unaggregated because each line's modifiers decide which recipe rows
+  // apply (temperature doses, oat substitution, Extra Shot).
+  const sales = (
+    await fetchSoldLines({ outletIds: [outletId], from: dayStartUtc, to: dayEndUtc })
+  ).filter((s) => s.outletId === outletId);
 
   const soldMenuIds = new Set<string>();
   let itemsUnmapped = 0;
   for (const s of sales) {
-    if (s.menu_id) soldMenuIds.add(s.menu_id);
+    if (s.menuId) soldMenuIds.add(s.menuId);
     else itemsUnmapped += Number(s.qty);
   }
 
   // Full recipe rows for the sold menus — modifier and replacesProductId
   // included, because dropping them is exactly the bug that made the POS
   // trigger charge every coffee both milks and a double bean dose.
-  const recipes = soldMenuIds.size
-    ? await prisma.menuIngredient.findMany({
-        where: { menuId: { in: [...soldMenuIds] } },
-        select: {
-          menuId: true,
-          productId: true,
-          quantityUsed: true,
-          serviceMode: true,
-          modifier: true,
-          replacesProductId: true,
-        },
-      })
-    : [];
+  const [recipes, menus, packagingRules] = await Promise.all([
+    soldMenuIds.size
+      ? prisma.menuIngredient.findMany({
+          where: { menuId: { in: [...soldMenuIds] } },
+          select: {
+            menuId: true,
+            productId: true,
+            quantityUsed: true,
+            serviceMode: true,
+            modifier: true,
+            replacesProductId: true,
+          },
+        })
+      : Promise.resolve([]),
+    soldMenuIds.size
+      ? prisma.menu.findMany({ where: { id: { in: [...soldMenuIds] } }, select: { id: true, category: true } })
+      : Promise.resolve([]),
+    loadPackagingRules(),
+  ]);
   const recipeMap = new Map<string, ExpandRecipeLine[]>();
   for (const r of recipes) {
     const arr = recipeMap.get(r.menuId) ?? [];
@@ -178,17 +242,57 @@ export async function postOutletConsumption(opts: {
     recipeMap.set(r.menuId, arr);
   }
   const menusWithoutRecipe = [...soldMenuIds].filter((m) => !recipeMap.has(m)).length;
+  const menuById = new Map(menus.map((m) => [m.id, m]));
 
-  const consumed = expandSoldLines(
-    sales
-      .filter((s) => s.menu_id && recipeMap.has(s.menu_id) && Number(s.qty) > 0)
-      .map((s) => ({
-        units: Number(s.qty),
-        modifiers: s.modifiers,
-        serviceMode: toServiceMode(s.order_type),
-        recipe: recipeMap.get(s.menu_id!)!,
-      })),
-  );
+  // Each sold line → recipe ingredients + per-item packaging (cups, lids,
+  // straws; never on the BOM) → in-house prep pushed down to raw inputs, then
+  // anything a stock count has already captured is dropped. Done PER LINE so
+  // the count cut-off can be applied at the sale's own time.
+  const sold = sales.filter((s) => s.menuId && Number(s.qty) > 0);
+  const addTo = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+  const lineUse = sold.map((s) => {
+    const use = recipeMap.has(s.menuId!)
+      ? expandSoldLine(
+          { units: Number(s.qty), modifiers: s.modifiers, serviceMode: toServiceMode(s) },
+          recipeMap.get(s.menuId!)!,
+        )
+      : new Map<string, number>();
+    const menu = menuById.get(s.menuId!);
+    if (menu && packagingRules.length) {
+      for (const [pid, q] of expandPackagingForLine(s, menu, packagingRules)) addTo(use, pid, q);
+    }
+    return { at: s.createdAt, use };
+  });
+  // Per-order packaging (Grab carrier bags): once per order, at the order time.
+  const byOrder = new Map<string, typeof sales>();
+  for (const s of sales) byOrder.set(s.orderId, [...(byOrder.get(s.orderId) ?? []), s]);
+  if (packagingRules.some((r) => r.perOrder)) {
+    for (const lines of byOrder.values()) {
+      const bag = expandPerOrderPackaging(lines, menuById, packagingRules);
+      if (bag.size) lineUse.push({ at: lines[0].createdAt, use: bag });
+    }
+  }
+
+  const packagingIds = new Set(packagingRules.map((r) => r.productId));
+  const packagingUse = new Set<string>();
+  const dayUse = new Map<string, number>();
+  for (const l of lineUse) {
+    for (const [pid, q] of l.use) {
+      addTo(dayUse, pid, q);
+      if (packagingIds.has(pid)) packagingUse.add(pid);
+    }
+  }
+
+  const { recipes: prepRecipes, inHouse } = await loadInHousePrep(outletId, dayUse, dayEndUtc);
+  const cutoff = await loadCountCutoffs(outletId, dayStartUtc);
+
+  const consumed = new Map<string, number>();
+  const prepExploded = new Map<string, number>();
+  for (const l of lineUse) {
+    const { usage, exploded } = explodePrep(l.use, prepRecipes, inHouse);
+    for (const [pid, q] of exploded) addTo(prepExploded, pid, q);
+    for (const [pid, q] of dropCountedUsage(usage, l.at, cutoff)) addTo(consumed, pid, q);
+  }
 
   // Idempotency: did we already post this outlet+date? (Read here for the
   // report; the LIVE path re-checks inside its transaction — see below.)
@@ -254,6 +358,12 @@ export async function postOutletConsumption(opts: {
     menusWithoutRecipe,
     itemsUnmapped,
     productsConsumed: lines.length,
+    packagingProducts: packagingUse.size,
+    countCutoffProducts: cutoff.size,
+    prepExploded: [...prepExploded.entries()].map(([productId, quantity]) => ({
+      productId,
+      quantity: Math.round(quantity * 10000) / 10000,
+    })),
     lines,
   };
 }

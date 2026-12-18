@@ -21,6 +21,12 @@ export type ConsumptionResult = {
   menusWithoutRecipe: number;
   itemsUnmapped: number; // items sold whose product_id maps to no Menu row
   productsConsumed: number;
+  /** Packaging products (cups, lids, straws, bags) charged from PackagingRule. */
+  packagingProducts?: number;
+  /** In-house prepped products pushed down to their raw inputs, with the prepped qty. */
+  prepExploded?: { productId: string; quantity: number }[];
+  /** Products whose earlier sales were skipped because a count already captured them. */
+  countCutoffProducts?: number;
   lines: { productId: string; productName: string; baseUom: string; quantity: number }[];
 };
 
