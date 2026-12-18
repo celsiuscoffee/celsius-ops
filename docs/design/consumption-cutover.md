@@ -18,6 +18,21 @@ The consumption engine (`lib/inventory/consumption-post.ts`, daily cron
 `/api/cron/consumption-post`) now covers all four. It has run in shadow since
 Aug 2026, writing `consumption_shadow_runs`.
 
+## Validation (Conezion, 19 Jul–1 Dec 2026, read-only)
+Share of actual usage (RM177k) explained: old trigger 53.7%, engine 79.5%.
+Blockers found and their status:
+- Crispy Prawn prep recipe yields 31 "pieces" but the menu uses grams, so the
+  engine takes out 731 kg of prawns vs 123 kg used (~RM17.7k false usage).
+  **Data fix needed before cutover**, with dried chilli's prep recipe.
+- Sales before a same-day stock count were deducted again by the nightly post.
+  **Fixed:** usage of a product is skipped for sales at or before the moment it
+  was counted (item countedAt, else finalize time).
+- One small transfer of a prepped item turned off raw-input depletion for 90
+  days. **Fixed:** a prepped item counts as bought-in only when 30 days of
+  deliveries cover at least half of 30 days of sales use.
+- Beans over-deplete because bean purchases are missing from the records, not
+  an engine fault: item lines on bills and a clean count fix it.
+
 ## Cutover (same day, in this order)
 1. Merge the PR and let it deploy. Run the cron once in shadow for yesterday
    and compare `consumption_shadow_runs.lines` with the last daily counts.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explodePrep, type PrepRecipeLite } from "./prep-expand";
+import { classifyInHouse, dropCountedUsage, explodePrep, type PrepRecipeLite } from "./prep-expand";
 
 const recipes = new Map<string, PrepRecipeLite>([
   // 10 pcs grilled chicken from 2,000 g raw chicken + 50 ml marinade
@@ -35,5 +35,31 @@ describe("explodePrep", () => {
     const { usage } = explodePrep(new Map([["a", 2], ["b", 1]]), bad, new Set(["a", "b", "c"]));
     expect(usage.get("a")).toBe(2);
     expect(usage.get("b")).toBe(1); // b → c → b stops at the repeat
+  });
+});
+
+describe("classifyInHouse", () => {
+  it("one small delivery no longer flips a prepped item to bought-in", () => {
+    const set = classifyInHouse({
+      outputs: ["grilled", "sauce", "idle"],
+      dailyUse: new Map([["grilled", 10], ["sauce", 100]]),
+      // 30 days × 10/day = 300 used; 20 delivered → still made in-house.
+      // sauce: 30 × 100 = 3,000 used; 2,500 delivered → bought-in.
+      sourcedBase: new Map([["grilled", 20], ["sauce", 2500]]),
+      windowDays: 30,
+    });
+    expect([...set]).toEqual(["grilled"]);
+  });
+});
+
+describe("dropCountedUsage", () => {
+  it("skips usage from sales the count already reflects", () => {
+    const usage = new Map([["milk", 200], ["beans", 18]]);
+    const cutoff = new Map([["milk", new Date("2026-12-01T10:00:00Z")]]);
+    const before = dropCountedUsage(usage, new Date("2026-12-01T09:00:00Z"), cutoff);
+    expect(before.has("milk")).toBe(false);
+    expect(before.get("beans")).toBe(18);
+    const after = dropCountedUsage(usage, new Date("2026-12-01T11:00:00Z"), cutoff);
+    expect(after.get("milk")).toBe(200);
   });
 });

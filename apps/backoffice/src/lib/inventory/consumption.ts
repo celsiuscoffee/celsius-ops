@@ -25,6 +25,8 @@ export type ConsumptionResult = {
   packagingProducts?: number;
   /** In-house prepped products pushed down to their raw inputs, with the prepped qty. */
   prepExploded?: { productId: string; quantity: number }[];
+  /** Products whose earlier sales were skipped because a count already captured them. */
+  countCutoffProducts?: number;
   lines: { productId: string; productName: string; baseUom: string; quantity: number }[];
 };
 

@@ -55,3 +55,52 @@ export function explodePrep(
   }
   return { usage: out, exploded };
 }
+
+/**
+ * Which prepped products does this outlet make itself?
+ *
+ * A prepped product counts as BOUGHT-IN only when deliveries of it (received or
+ * transferred in, base units, over `windowDays`) cover at least `share` of what
+ * the outlet's sales use over the same span. Any single delivery used to flip it
+ * to bought-in: one small transfer of Grilled Chicken from Central Preparation
+ * stopped raw chicken depleting for 90 days. Products with no daily use today
+ * are left out (nothing to explode).
+ */
+export function classifyInHouse(input: {
+  outputs: string[];
+  dailyUse: Map<string, number>;
+  sourcedBase: Map<string, number>;
+  windowDays: number;
+  share?: number;
+}): Set<string> {
+  const share = input.share ?? 0.5;
+  const inHouse = new Set<string>();
+  for (const id of input.outputs) {
+    const use = input.dailyUse.get(id) ?? 0;
+    if (use <= 0) continue;
+    const sourced = input.sourcedBase.get(id) ?? 0;
+    if (sourced < share * use * input.windowDays) inHouse.add(id);
+  }
+  return inHouse;
+}
+
+/**
+ * Drop usage a stock count has already captured. A count overwrites the
+ * balance with what is on the shelf at that moment, so any sale BEFORE the
+ * item was counted is already reflected; deducting it again in the nightly
+ * posting took it off twice. `cutoff` maps product → the latest moment that
+ * product was counted (per-line countedAt, else the count's finalize time).
+ */
+export function dropCountedUsage(
+  usage: Map<string, number>,
+  saleAt: Date,
+  cutoff: Map<string, Date>,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [pid, q] of usage) {
+    const c = cutoff.get(pid);
+    if (c && saleAt.getTime() <= c.getTime()) continue;
+    out.set(pid, q);
+  }
+  return out;
+}

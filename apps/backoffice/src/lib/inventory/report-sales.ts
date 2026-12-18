@@ -26,6 +26,7 @@ export type SoldLine = {
   modifiers: unknown;        // raw column; recipe-expand normalises both shapes
   orderType: string | null;  // dine_in | takeaway | pickup
   source: string | null;     // pos | grabfood | web_qr | app_ios | ...
+  createdAt: Date;           // order time; the engine skips sales a later count already reflects
 };
 
 // Money-received statuses for the pickup `orders` table (mirrors
@@ -48,6 +49,7 @@ export async function fetchSoldLines(opts: {
   const rows = await prisma.$queryRaw<Array<{
     outlet_id: string; order_id: string; menu_id: string | null; product_name: string;
     qty: number; revenue: number; modifiers: unknown; order_type: string | null; source: string | null;
+    created_at: Date;
   }>>`
     SELECT ol.id AS outlet_id,
            o.id::text AS order_id,
@@ -57,7 +59,8 @@ export async function fetchSoldLines(opts: {
            (COALESCE(i.item_total, i.unit_price * i.quantity) / 100.0)::float AS revenue,
            i.modifiers,
            o.order_type,
-           o.source
+           o.source,
+           o.created_at
     FROM pos_order_items i
     JOIN pos_orders o ON o.id = i.order_id
     JOIN "Outlet" ol ON ol."loyaltyOutletId" = o.outlet_id
@@ -80,7 +83,8 @@ export async function fetchSoldLines(opts: {
            (COALESCE(i.item_total, i.unit_price * i.quantity) / 100.0)::float,
            i.modifiers,
            o.order_type,
-           o.source
+           o.source,
+           o.created_at
     FROM order_items i
     JOIN orders o ON o.id = i.order_id
     JOIN "Outlet" ol ON ol."pickupStoreId" = o.store_id
@@ -105,6 +109,7 @@ export async function fetchSoldLines(opts: {
     modifiers: r.modifiers,
     orderType: r.order_type,
     source: r.source,
+    createdAt: new Date(r.created_at),
   }));
 }
 

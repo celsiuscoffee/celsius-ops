@@ -18,7 +18,7 @@ const latte = { id: "latte", category: "Classic" };
 const pasta = { id: "carbo", category: "Pasta" };
 
 function line(over: Partial<SoldLine>): SoldLine {
-  return { outletId: "o1", orderId: "ord", menuId: "latte", productName: "Latte", qty: 1, revenue: 11.9, modifiers: null, orderType: "dine_in", source: "pos", ...over };
+  return { outletId: "o1", orderId: "ord", menuId: "latte", productName: "Latte", qty: 1, revenue: 11.9, modifiers: null, orderType: "dine_in", source: "pos", createdAt: new Date("2026-12-01T04:00:00Z"), ...over };
 }
 
 describe("toServiceMode", () => {

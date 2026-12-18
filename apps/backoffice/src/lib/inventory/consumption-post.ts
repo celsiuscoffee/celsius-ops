@@ -2,10 +2,10 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@celsius/db";
 import { reasonMarker, type ConsumptionResult } from "@/lib/inventory/consumption";
 import { isOpenMytDay } from "@/lib/inventory/myt-date";
-import { expandSoldLines, type RecipeLine as ExpandRecipeLine } from "@celsius/db";
+import { expandSoldLine, type RecipeLine as ExpandRecipeLine } from "@celsius/db";
 import { fetchSoldLines, loadPackagingRules } from "@/lib/inventory/report-sales";
 import { expandPackagingForLine, expandPerOrderPackaging, toServiceMode } from "@/lib/inventory/packaging-expand";
-import { explodePrep, type PrepRecipeLite } from "@/lib/inventory/prep-expand";
+import { classifyInHouse, dropCountedUsage, explodePrep, type PrepRecipeLite } from "@/lib/inventory/prep-expand";
 
 // DB orchestration for the consumption engine (pure expansion in
 // @celsius/db/recipe-expand, shared with the variance tooling).
@@ -52,24 +52,22 @@ async function decrementCanonicalBalance(tx: Prisma.TransactionClient, outletId:
   });
 }
 
-// How far back to look for deliveries of a prepped product. One that has
-// arrived ready-made (received from a supplier or Central Preparation, or
-// transferred in) inside this window is stocked as such; one that has not is
-// made in the outlet's own kitchen.
-const PREP_SOURCED_LOOKBACK_DAYS = 90;
+// Window for judging whether a prepped product arrives ready-made: deliveries
+// over this span are compared with what sales use over the same span.
+const PREP_SOURCED_WINDOW_DAYS = 30;
 
 /**
  * Prep recipes for the products about to be consumed, and which of them this
- * outlet makes in-house. Walks nested prep so a prepped input of a prepped
- * product is loaded too.
+ * outlet makes in-house (classifyInHouse). Walks nested prep so a prepped
+ * input of a prepped product is loaded too.
  */
 async function loadInHousePrep(
   outletId: string,
-  productIds: string[],
+  dayUse: Map<string, number>,
   asOf: Date,
 ): Promise<{ recipes: Map<string, PrepRecipeLite>; inHouse: Set<string> }> {
   const recipes = new Map<string, PrepRecipeLite>();
-  let frontier = productIds;
+  let frontier = [...dayUse.keys()];
   for (let depth = 0; depth < 3 && frontier.length; depth++) {
     const rows = await prisma.productRecipe.findMany({
       where: { outputProductId: { in: frontier.filter((id) => !recipes.has(id)) }, isActive: true },
@@ -85,25 +83,79 @@ async function loadInHousePrep(
   }
   if (recipes.size === 0) return { recipes, inHouse: new Set() };
 
-  const since = new Date(asOf.getTime() - PREP_SOURCED_LOOKBACK_DAYS * 86_400_000);
+  // Nested prepped inputs have no direct sales use; give them the use implied
+  // by their parent so they are judged on the same footing.
+  const use = new Map(dayUse);
+  for (const [out, r] of recipes) {
+    const parentUse = use.get(out) ?? 0;
+    if (parentUse <= 0 || r.yieldQuantity <= 0) continue;
+    for (const it of r.items) {
+      if (recipes.has(it.productId)) use.set(it.productId, (use.get(it.productId) ?? 0) + (it.quantityUsed * parentUse) / r.yieldQuantity);
+    }
+  }
+
+  const since = new Date(asOf.getTime() - PREP_SOURCED_WINDOW_DAYS * 86_400_000);
   const outputs = [...recipes.keys()];
   const [received, transferred] = await Promise.all([
     prisma.receivingItem.findMany({
       where: { productId: { in: outputs }, receiving: { outletId, receivedAt: { gte: since, lt: asOf } } },
-      select: { productId: true },
-      distinct: ["productId"],
+      select: { productId: true, receivedQty: true, productPackage: { select: { conversionFactor: true } } },
     }),
     prisma.stockTransferItem.findMany({
       where: {
         productId: { in: outputs },
         transfer: { toOutletId: outletId, status: { not: "CANCELLED" }, createdAt: { gte: since, lt: asOf } },
       },
-      select: { productId: true },
-      distinct: ["productId"],
+      select: { productId: true, quantity: true, productPackage: { select: { conversionFactor: true } } },
     }),
   ]);
-  const sourced = new Set([...received, ...transferred].map((r) => r.productId));
-  return { recipes, inHouse: new Set(outputs.filter((id) => !sourced.has(id))) };
+  const sourcedBase = new Map<string, number>();
+  const factor = (p: { conversionFactor: unknown } | null) => {
+    const f = p ? Number(p.conversionFactor) : 1;
+    return Number.isFinite(f) && f > 0 ? f : 1;
+  };
+  for (const r of received) {
+    sourcedBase.set(r.productId, (sourcedBase.get(r.productId) ?? 0) + Number(r.receivedQty) * factor(r.productPackage));
+  }
+  for (const t of transferred) {
+    sourcedBase.set(t.productId, (sourcedBase.get(t.productId) ?? 0) + Number(t.quantity) * factor(t.productPackage));
+  }
+  return {
+    recipes,
+    inHouse: classifyInHouse({ outputs, dailyUse: use, sourcedBase, windowDays: PREP_SOURCED_WINDOW_DAYS }),
+  };
+}
+
+/**
+ * product → the latest moment a stock count captured it, for counts at this
+ * outlet from the start of the posting day up to now. A count overwrites the
+ * balance, so sales before that moment must not be deducted again.
+ */
+async function loadCountCutoffs(outletId: string, from: Date): Promise<Map<string, Date>> {
+  const counts = await prisma.stockCount.findMany({
+    where: {
+      outletId,
+      status: { in: ["SUBMITTED", "REVIEWED"] },
+      OR: [{ finalizedAt: { gte: from } }, { finalizedAt: null, submittedAt: { gte: from } }],
+    },
+    select: {
+      finalizedAt: true,
+      submittedAt: true,
+      items: { where: { countedQty: { not: null } }, select: { productId: true, countedAt: true } },
+    },
+  });
+  const cutoff = new Map<string, Date>();
+  for (const c of counts) {
+    const applied = c.finalizedAt ?? c.submittedAt;
+    if (!applied) continue;
+    for (const it of c.items) {
+      // The moment the item was counted, else when the count was applied.
+      const at = it.countedAt && it.countedAt <= applied ? it.countedAt : applied;
+      const prev = cutoff.get(it.productId);
+      if (!prev || at > prev) cutoff.set(it.productId, at);
+    }
+  }
+  return cutoff;
 }
 
 /**
@@ -192,38 +244,55 @@ export async function postOutletConsumption(opts: {
   const menusWithoutRecipe = [...soldMenuIds].filter((m) => !recipeMap.has(m)).length;
   const menuById = new Map(menus.map((m) => [m.id, m]));
 
-  // 1. Ingredients from the recipe BOM.
+  // Each sold line → recipe ingredients + per-item packaging (cups, lids,
+  // straws; never on the BOM) → in-house prep pushed down to raw inputs, then
+  // anything a stock count has already captured is dropped. Done PER LINE so
+  // the count cut-off can be applied at the sale's own time.
   const sold = sales.filter((s) => s.menuId && Number(s.qty) > 0);
-  const recipeUse = expandSoldLines(
-    sold
-      .filter((s) => recipeMap.has(s.menuId!))
-      .map((s) => ({
-        units: Number(s.qty),
-        modifiers: s.modifiers,
-        serviceMode: toServiceMode(s),
-        recipe: recipeMap.get(s.menuId!)!,
-      })),
-  );
-
-  // 2. Packaging from PackagingRule (cups, lids, straws, Grab bags). These were
-  //    never depleted: they are not on the recipe BOM.
-  const packagingUse = new Map<string, number>();
   const addTo = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
-  if (packagingRules.length) {
-    for (const s of sold) {
-      const menu = menuById.get(s.menuId!);
-      if (!menu) continue;
-      for (const [pid, q] of expandPackagingForLine(s, menu, packagingRules)) addTo(packagingUse, pid, q);
+  const lineUse = sold.map((s) => {
+    const use = recipeMap.has(s.menuId!)
+      ? expandSoldLine(
+          { units: Number(s.qty), modifiers: s.modifiers, serviceMode: toServiceMode(s) },
+          recipeMap.get(s.menuId!)!,
+        )
+      : new Map<string, number>();
+    const menu = menuById.get(s.menuId!);
+    if (menu && packagingRules.length) {
+      for (const [pid, q] of expandPackagingForLine(s, menu, packagingRules)) addTo(use, pid, q);
     }
-    for (const [pid, q] of expandPerOrderPackaging(sales, menuById, packagingRules)) addTo(packagingUse, pid, q);
+    return { at: s.createdAt, use };
+  });
+  // Per-order packaging (Grab carrier bags): once per order, at the order time.
+  const byOrder = new Map<string, typeof sales>();
+  for (const s of sales) byOrder.set(s.orderId, [...(byOrder.get(s.orderId) ?? []), s]);
+  if (packagingRules.some((r) => r.perOrder)) {
+    for (const lines of byOrder.values()) {
+      const bag = expandPerOrderPackaging(lines, menuById, packagingRules);
+      if (bag.size) lineUse.push({ at: lines[0].createdAt, use: bag });
+    }
   }
 
-  // 3. Prepped products the outlet makes itself are pushed down to their raw
-  //    inputs (raw chicken, chilli, oil), which is what it buys and counts.
-  const combined = new Map(recipeUse);
-  for (const [pid, q] of packagingUse) addTo(combined, pid, q);
-  const { recipes: prepRecipes, inHouse } = await loadInHousePrep(outletId, [...combined.keys()], dayEndUtc);
-  const { usage: consumed, exploded: prepExploded } = explodePrep(combined, prepRecipes, inHouse);
+  const packagingIds = new Set(packagingRules.map((r) => r.productId));
+  const packagingUse = new Set<string>();
+  const dayUse = new Map<string, number>();
+  for (const l of lineUse) {
+    for (const [pid, q] of l.use) {
+      addTo(dayUse, pid, q);
+      if (packagingIds.has(pid)) packagingUse.add(pid);
+    }
+  }
+
+  const { recipes: prepRecipes, inHouse } = await loadInHousePrep(outletId, dayUse, dayEndUtc);
+  const cutoff = await loadCountCutoffs(outletId, dayStartUtc);
+
+  const consumed = new Map<string, number>();
+  const prepExploded = new Map<string, number>();
+  for (const l of lineUse) {
+    const { usage, exploded } = explodePrep(l.use, prepRecipes, inHouse);
+    for (const [pid, q] of exploded) addTo(prepExploded, pid, q);
+    for (const [pid, q] of dropCountedUsage(usage, l.at, cutoff)) addTo(consumed, pid, q);
+  }
 
   // Idempotency: did we already post this outlet+date? (Read here for the
   // report; the LIVE path re-checks inside its transaction — see below.)
@@ -290,6 +359,7 @@ export async function postOutletConsumption(opts: {
     itemsUnmapped,
     productsConsumed: lines.length,
     packagingProducts: packagingUse.size,
+    countCutoffProducts: cutoff.size,
     prepExploded: [...prepExploded.entries()].map(([productId, quantity]) => ({
       productId,
       quantity: Math.round(quantity * 10000) / 10000,
