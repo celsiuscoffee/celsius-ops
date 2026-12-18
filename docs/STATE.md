@@ -11,6 +11,18 @@ current month.
 
 ## Verified facts
 
+- 2026-12-18 (b) — **Agents phase 2a: the Agents Leader is born** (branch
+  `claude/agents-phase2-leader`, stacked on #1300). Ammar wants full parity with
+  Gosamē ("i need the agents from gosame (all its functions)"). Ported from Gosamē
+  `packages/agents/src/agents-leader/`: AL2 scoreboard + AL3 demotions (5 AM), AL4
+  self-promotion with Undo + fortnightly review (6 AM; every other Monday), AL5
+  lessons (4 AM). Gosamē's group/roster asks left out until Buyer/Roster are ported.
+  Levels live in AppConfig `agents:levels`, lessons in `agents:lessons`, pause in
+  `agents:paused`. Cards are answered on /agents › Waiting on you
+  (`POST /api/agents/proposals`). Tests keep Gosamē's job specs as a fixture.
+  Next: Stock controller. Celsius has no StockLedger (Gosamē's S2 reads one), so its
+  gap reasons must be rebuilt on Receiving, StockAdjustment, StockTransfer and sales.
+
 - 2026-12-18 — **Gosamē-style agents, phase 1** (branch `claude/agents-runtime-phase1`,
   draft PR). Ammar: "we need agents like gosame here". Adds the Celsius charter and
   job catalog (`docs/agents/`, drafts for the owner), the role list

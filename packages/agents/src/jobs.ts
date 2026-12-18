@@ -1,15 +1,16 @@
 // Every job the agents run on the runtime, in one list for the runner
 // (backoffice /api/cron/agents). A role's jobs join this list as the role is
-// born from its birth kit (docs/agents/job-catalog.md, plan phase 2). Empty
-// in phase 1: the runner wakes, finds nothing due and closes expired cards.
+// born from its birth kit (docs/agents/job-catalog.md). The Agents Leader
+// came first (phase 2, 18 Dec 2026): scoreboard, promotions, lessons.
 import type { PrismaClient } from "@prisma/client";
 import type { JobDef } from "./core/run";
 import type { AgentLevel } from "./core/proposal";
+import { AL2_JOB, AL4_JOB, AL5_JOB } from "./agents-leader/jobs-al";
 
 /** born: from the role list (./roles.ts) when the caller leaves it out */
-export type AgentsCtx = { db: PrismaClient; born?: Record<string, AgentLevel> };
+export type AgentsCtx = { db: PrismaClient; born?: Record<string, AgentLevel>; names?: Record<string, string> };
 
-export const JOBS: JobDef<AgentsCtx>[] = [];
+export const JOBS: JobDef<AgentsCtx>[] = [AL2_JOB, AL4_JOB, AL5_JOB];
 
 /**
  * The jobs due now (Malaysian time). The runner wakes every 10 minutes: an

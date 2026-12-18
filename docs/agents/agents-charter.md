@@ -57,10 +57,13 @@ weighted by volume, counted only where outcome quality holds.
 - Payroll, people decisions (hiring, warnings, leaving) and legal submissions stay at L2 or below.
 - Anything published or sent to customers (review replies, SMS, push, ads) stays at L2 or below.
 
-**Promotion and demotion.** The Agents Leader recommends promotion once a job's
-written conditions hold; the owner approves until Celsius decides otherwise.
-Demotion is automatic: a material failure or a checker miss drops the job one
-level until it is reviewed.
+**Promotion and demotion** (as at Gosamē; Ammar, 18 Dec 2026: "i need the agents
+from gosame (all its functions)"). The Agents Leader promotes on its own each
+morning once every written condition of a job's next level holds, and puts a
+card on the agents page with Keep and Undo. Its own jobs and money jobs it only
+recommends; the owner approves. A level a person sets stands 14 days before the
+Agents Leader moves it again. Demotion is automatic: a material failure or a
+checker miss drops the job one level at once.
 
 **Cards nobody answers** close as declined six hours after their deadline
 (`expireProposals`): nothing an agent proposes goes ahead because nobody answered.
@@ -96,4 +99,3 @@ level until it is reviewed.
 ## Open for the owner
 
 - Approve this charter, or say what differs for Celsius.
-- Who promotes: the owner on every promotion (this draft), or the Agents Leader on its own as at Gosamē since 29 Nov 2026.

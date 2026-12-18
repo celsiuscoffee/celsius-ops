@@ -69,9 +69,10 @@ export const ROLES: readonly RoleDef[] = [
     measuredBy: "Autonomy %: the share of work done at L2 or L3, counted only where outcome quality holds",
     takesOver: [],
     startsAt: "L1",
+    birth: { level: "L1", on: "2026-12-18", kit: "docs/agents/agents-charter.md" },
     limits: [
       "Changes to the charter, the levels or the role list are proposed; the owner decides.",
-      "Its own jobs and the money roles' jobs are only recommended for promotion; the owner approves.",
+      "It promotes other jobs on its own with Undo; its own jobs and the money roles' jobs it only recommends.",
     ],
   },
   {
@@ -177,3 +178,6 @@ export const roleOfAutomation = (registryKey: string): RoleDef | undefined =>
 /** Born roles and their levels, for the runtime. */
 export const bornLevels = (): Record<string, AgentLevel> =>
   Object.fromEntries(ROLES.filter((r) => r.birth).map((r) => [r.key, r.birth!.level]));
+
+/** Role names by key, for cards that name an agent. */
+export const agentNames = (): Record<string, string> => Object.fromEntries(ROLES.map((r) => [r.key, r.name]));

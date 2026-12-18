@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { KeyNumber } from "@/components/ui/key-number";
+import { ProposalsPanel } from "./proposals-panel";
 import {
   ChevronDown,
   ChevronRight,
@@ -117,7 +118,7 @@ export default function AgentsPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [actions, setActions] = useState<Record<string, ActionRow[]>>({});
   const [saving, setSaving] = useState<string | null>(null);
-  const [view, setView] = useState<"fleet" | "conversations">("fleet");
+  const [view, setView] = useState<"fleet" | "waiting" | "conversations">("fleet");
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [msgKind, setMsgKind] = useState<string>("");
   const [msgLoading, setMsgLoading] = useState(false);
@@ -256,7 +257,7 @@ export default function AgentsPage() {
       </div>
 
       <div className="mb-5 flex gap-6 border-b border-line">
-        {([["fleet", "Agents"], ["conversations", "What they said"]] as const).map(([k, l]) => (
+        {([["fleet", "Agents"], ["waiting", "Waiting on you"], ["conversations", "What they said"]] as const).map(([k, l]) => (
           <button key={k}
             onClick={() => { setView(k); if (k === "conversations" && messages.length === 0) void loadMessages(msgKind); }}
             className={`-mb-px min-h-10 border-b-2 text-sm transition-colors ${view === k ? "border-text font-semibold text-text" : "border-transparent text-text-2 hover:text-text"}`}>
@@ -264,6 +265,8 @@ export default function AgentsPage() {
           </button>
         ))}
       </div>
+
+      {view === "waiting" && <ProposalsPanel />}
 
       {view === "conversations" && (
         <Conversations

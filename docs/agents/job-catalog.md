@@ -14,10 +14,12 @@ Levels: L0 human-led, L1 assisted, L2 supervised, L3 autonomous (charter § 3).
 
 ## 0. Agents Leader
 The agents' manager. Writes birth kits, runs fortnightly reviews, recommends promotions, applies demotions, turns corrections into lessons, keeps this catalog complete.
-- AL1 Fortnightly review of every born job. Ceiling L3.
-- AL2 Daily scoreboard: autonomy %, held runs, cost. Ceiling L3.
-- AL3 Promotion and demotion. Ceiling L2 (the owner approves).
-- Takes over: nothing yet (the /agents page and the agent comms digest become its surfaces).
+Born 18 Dec 2026 (ported from Gosamē, `packages/agents/src/agents-leader/`).
+- AL2 Scoreboard, daily 5:00 AM, with AL3 demotions applied in the same run. Ceiling L3.
+- AL4 Promotions it makes itself, daily 6:00 AM, and the fortnightly review every other Monday. Ceiling L2.
+- AL5 Corrections into lessons, daily 4:00 AM; a kept lesson is added to every proposal of its job. Ceiling L3.
+- Later, with the roles they need: AL1 Morning Brief (with the Analyst), the Buyer grouping and Roster asks.
+- Its cards are answered on /agents › Waiting on you.
 
 ## 1. Buyer (procurement)
 | Job | Today | Ceiling |
