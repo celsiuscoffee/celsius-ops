@@ -19,6 +19,7 @@ import { getFinanceClient } from "@/lib/finance/supabase";
 import { activeFlags } from "@/lib/inventory/flag-detector";
 import { canAccess, type UserProfile } from "@/lib/nav";
 import type { InboxItem, InboxWhen } from "./types";
+import { isMissingTable, proposalToInboxItem, type StoredProposal } from "./agent-proposals";
 
 export type InboxContext = {
   user: UserProfile;            // role + flattened moduleAccess, for canAccess
@@ -372,6 +373,35 @@ export const INBOX_SOURCES: InboxSource[] = [
         from: `Finance · ${String(e.agent ?? "check").replace(/[_-]/g, " ")}`,
         at: e.created_at, href: "/finance", hrefLabel: "Open finance",
       }) satisfies InboxItem);
+    },
+  },
+
+  // ── Agents (Gosamē-style roles, @celsius/agents) ───────────────────
+  {
+    key: "agent-proposals", label: "agent proposals", moduleKey: "settings:system",
+    async load(ctx) {
+      type Row = { key: string; agent: string; job: string; outlet_id: string | null; level: string; status: string; body: unknown; issues: string[] | null; expires_at: Date | null; created_at: Date };
+      let rows: Row[];
+      try {
+        rows = await prisma.$queryRaw<Row[]>`
+          select key, agent, job, outlet_id, level, status, body, issues, expires_at, created_at
+          from agent_proposal where status in ('open', 'held') order by created_at asc limit 100`;
+      } catch (e) {
+        if (isMissingTable(e)) return [];
+        throw e;
+      }
+      return rows
+        .filter((r) => !ctx.outletIds || !r.outlet_id || ctx.outletIds.includes(r.outlet_id))
+        .map((r) => {
+          const b = (r.body ?? {}) as Partial<StoredProposal>;
+          const p: StoredProposal = {
+            title: "", label: "", summary: "", attention: "info", facts: [], decider: "", actions: [], ...b,
+            key: r.key, agent: r.agent, job: r.job, outletId: r.outlet_id, level: r.level as StoredProposal["level"],
+            issues: r.issues ?? [], expiresAt: r.expires_at?.toISOString() ?? null,
+            since: b.since ?? r.created_at.toISOString(), status: r.status,
+          };
+          return proposalToInboxItem(p, ctx.outletName);
+        });
     },
   },
 ];

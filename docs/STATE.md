@@ -11,6 +11,18 @@ current month.
 
 ## Verified facts
 
+- 2026-12-18 — **Gosamē-style agents, phase 1** (branch `claude/agents-runtime-phase1`,
+  draft PR). Ammar: "we need agents like gosame here". Adds the Celsius charter and
+  job catalog (`docs/agents/`, drafts for the owner), the role list
+  (`packages/agents/src/roles.ts`, 11 roles; every `agent_registry` automation
+  belongs to exactly one, tested), Gosamē's runtime in `packages/agents/src/core/`
+  (proposal, store, run, pause, time), an empty `JOBS` list, the runner
+  `/api/cron/agents` every 10 min, and an Inbox source for `agent_proposal`.
+  Migration `20261218_agent_runtime` APPLIED to prod 18 Dec 2026 on Ammar's go
+  (from his Mac mini via `apps/backoffice/.env.local` DIRECT_URL; the claude.ai
+  Supabase connector only reaches Gosamē): 3 tables, RLS on, 0 rows, 6 indexes. Plan doc: claude.ai artifact 2eZZopKa7Bys8ZErf4TLgd.
+  Next: phase 2 = birth the Stock controller (builds on PR #1297), then Analyst, Buyer.
+
 - 2026-12-04 (b) — **#1269 MERGED (squash `f0f18f2`) and live** on
   order.celsiuscoffee.com (Vercel prod READY, no runtime errors). The owner then
   reported the *native* app still "regressing to the old Orders page". Findings:
