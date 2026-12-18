@@ -25,6 +25,7 @@ export type RoleArea = (typeof ROLE_AREAS)[number]["key"];
 
 export const ROLE_KEYS = [
   "agents-leader",
+  "forecaster",
   "buyer",
   "stock-controller",
   "roster",
@@ -73,6 +74,18 @@ export const ROLES: readonly RoleDef[] = [
     limits: [
       "Changes to the charter, the levels or the role list are proposed; the owner decides.",
       "It promotes other jobs on its own with Undo; its own jobs and the money roles' jobs it only recommends.",
+    ],
+  },
+  {
+    key: "forecaster", name: "Forecaster", area: "operations",
+    does: "Forecasts each outlet's orders and net sales for the next 7 days, by hour, with a range, and scores yesterday every morning",
+    measuredBy: "How far off on daily orders and net sales over 14 days, against the same day last week",
+    takesOver: [],
+    startsAt: "L1",
+    birth: { level: "L1", on: "2026-12-18", kit: "docs/agents/forecaster/birth-kit.md" },
+    limits: [
+      "Never orders, preps, rosters or prices anything: other agents decide with its numbers.",
+      "Never changes a sales record; days it leaves out are marked, each with its reason.",
     ],
   },
   {

@@ -21,6 +21,12 @@ Born 18 Dec 2026 (ported from Gosamē, `packages/agents/src/agents-leader/`).
 - Later, with the roles they need: AL1 Morning Brief (with the Analyst), the Buyer grouping and Roster asks.
 - Its cards are answered on /agents › Waiting on you.
 
+## 0b. Forecaster (demand)
+One forecast of each outlet's orders and net sales, by day and hour, with a range, scored every morning. Born 18 Dec 2026 at L1 (shadow), ported from Gosamē (`packages/agents/src/forecaster/`, birth kit `docs/agents/forecaster/birth-kit.md`). Takes over no automation yet; the labour gate's `revenue-forecast.ts` moves to it once F1 beats it.
+- F1 Orders and net sales, next 7 days by hour, daily 5:00 AM. Ceiling L3.
+- F4 Morning scorecard (yesterday vs forecast vs same day last week), in the same run. Ceiling L3.
+- F2 per product, F3 13-week outlook, F5 data health: not built yet.
+
 ## 1. Buyer (procurement)
 | Job | Today | Ceiling |
 |---|---|---|
@@ -101,6 +107,6 @@ Born 18 Dec 2026 (ported from Gosamē, `packages/agents/src/agents-leader/`).
 | A2 Answer questions about the numbers | data analyst, intelligence briefing | L2 |
 
 ## Not born at Celsius yet
-Forecaster, Kitchen planner, Menu engineer, Food safety and quality, Facilities
+Kitchen planner, Menu engineer, Food safety and quality, Facilities
 and devices, Payroll, Customer care, Treasurer, Tax, Expansion, Legal and
 compliance. Each is born only when a job proves out and the owner agrees.

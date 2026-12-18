@@ -1,16 +1,22 @@
 // Every job the agents run on the runtime, in one list for the runner
 // (backoffice /api/cron/agents). A role's jobs join this list as the role is
 // born from its birth kit (docs/agents/job-catalog.md). The Agents Leader
-// came first (phase 2, 18 Dec 2026): scoreboard, promotions, lessons.
+// came first (phase 2, 18 Dec 2026): scoreboard, promotions, lessons. The
+// Forecaster followed the same day (F1, 5:00 AM).
 import type { PrismaClient } from "@prisma/client";
 import type { JobDef } from "./core/run";
 import type { AgentLevel } from "./core/proposal";
 import { AL2_JOB, AL4_JOB, AL5_JOB } from "./agents-leader/jobs-al";
+import { F1_JOB } from "./forecaster/jobs";
+import type { ForecastSales } from "./forecaster/load";
 
-/** born: from the role list (./roles.ts) when the caller leaves it out */
-export type AgentsCtx = { db: PrismaClient; born?: Record<string, AgentLevel>; names?: Record<string, string> };
+/**
+ * born: from the role list (./roles.ts) when the caller leaves it out.
+ * sales: the outlets' sales, which only Office can join (unified sales); the Forecaster reads them.
+ */
+export type AgentsCtx = { db: PrismaClient; born?: Record<string, AgentLevel>; names?: Record<string, string>; sales?: ForecastSales };
 
-export const JOBS: JobDef<AgentsCtx>[] = [AL2_JOB, AL4_JOB, AL5_JOB];
+export const JOBS: JobDef<AgentsCtx>[] = [AL2_JOB, AL4_JOB, AL5_JOB, F1_JOB];
 
 /**
  * The jobs due now (Malaysian time). The runner wakes every 10 minutes: an

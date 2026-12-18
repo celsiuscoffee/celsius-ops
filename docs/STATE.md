@@ -11,6 +11,18 @@ current month.
 
 ## Verified facts
 
+- 2026-12-18 (c) — **Agents phase 2b: the Forecaster is born at L1** (branch
+  `claude/agents-forecaster`, stacked on phase 2a). Gosamē's forecast engine copied
+  unchanged to `packages/agents/src/forecaster/forecast.ts`; at Celsius demand =
+  orders (receipts, `left` = 0), revenue = net sales, both from unified sales, which
+  Office hands to the runner as `ctx.sales` (`lib/agents/forecast-sales.ts`).
+  Holidays from `hr_public_holidays` (name only, no states), rain from Open-Meteo.
+  F1 runs at 5 AM MYT on /api/cron/agents (21:00 UTC). Shadow only: nothing reads
+  it; the labour gate keeps `lib/hr/revenue-forecast.ts` until F1 beats it.
+  **Migration `20261218_forecast` (4 new tables) is NOT applied**; it needs Ammar's
+  typed go, run from the Mac. Until then F1 logs "tables not there yet".
+  Not built: F2 per product (no item lines in unified sales), F3, F5.
+
 - 2026-12-18 (b) — **Agents phase 2a: the Agents Leader is born** (branch
   `claude/agents-phase2-leader`, stacked on #1300). Ammar wants full parity with
   Gosamē ("i need the agents from gosame (all its functions)"). Ported from Gosamē
