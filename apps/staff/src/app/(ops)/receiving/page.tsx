@@ -704,7 +704,7 @@ export default function ReceivePage() {
               )}
               <Button
                 className="w-full bg-ink hover:bg-ink-hover"
-                disabled={!allReceived || submitting}
+                disabled={!allReceived || invoicePhotos.length === 0 || submitting}
                 onClick={submitReceiving}
               >
                 {submitting ? (
@@ -712,7 +712,11 @@ export default function ReceivePage() {
                 ) : (
                   <FileText className="mr-1.5 h-4 w-4" />
                 )}
-                {submitting ? "Submitting..." : "Confirm received"}
+                {submitting
+                  ? "Submitting..."
+                  : invoicePhotos.length === 0
+                    ? "Photo the DO or invoice first"
+                    : "Confirm received"}
               </Button>
             </div>
           </div>

@@ -111,6 +111,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Cannot record receiving for another outlet" }, { status: 403 });
   }
 
+  // Every delivery needs evidence. Only 18 of 72 Conezion receivings (Jul–Dec
+  // 2026) carried a DO/invoice photo, so a receiving proved nothing about what
+  // actually arrived. A photo of the supplier's DO or invoice is now required.
+  const photoList: string[] = Array.isArray(invoicePhotos)
+    ? invoicePhotos.filter((p: unknown) => typeof p === "string" && p.length > 0)
+    : [];
+  if (photoList.length === 0) {
+    return NextResponse.json(
+      { error: "Take a photo of the delivery order or invoice before confirming.", code: "PHOTO_REQUIRED" },
+      { status: 400 },
+    );
+  }
+
   // PO ordered quantities by product+package, used to backfill orderedQty.
   const orderedQtyMap = new Map<string, number>();
   // PO package per product — receivings are counted in the PO's package unit,
@@ -205,7 +218,7 @@ export async function POST(req: NextRequest) {
       receivedById: session.id,
       status: receivingStatus,
       notes: notes || null,
-      invoicePhotos: invoicePhotos || [],
+      invoicePhotos: photoList,
       items: {
         create: items.map((i: { productId: string; productPackageId?: string; orderedQty?: number; receivedQty: number; expiryDate?: string; discrepancyReason?: string }, idx: number) => ({
           productId: i.productId,

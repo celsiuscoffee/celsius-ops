@@ -4,6 +4,7 @@ import {
   findProductVariances,
   evaluateCountFreshness,
   evaluateCountSchedule,
+  needsSecondPerson,
 } from "@celsius/db";
 import { prisma } from "@/lib/prisma";
 import { setStockBalance } from "@/lib/stock";
@@ -62,9 +63,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       notes: true,
       createdAt: true,
       countDate: true,
+      countedById: true,
       items: {
         select: {
           id: true,
+          countedById: true,
           productId: true,
           productPackageId: true,
           expectedQty: true,
@@ -90,6 +93,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json(
       { error: `Count is already ${count.status}` },
       { status: 409 },
+    );
+  }
+
+  // Four-eyes: a monthly census counted and finalized by the same single
+  // person is refused — a second person must count or finalize it.
+  if (
+    needsSecondPerson({
+      frequency: count.frequency,
+      finalizerId: session.id,
+      finalizerRole: session.role,
+      starterId: count.countedById,
+      lineCounterIds: count.items.map((i) => i.countedById),
+    })
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "A monthly count needs a second person. Ask a manager or a colleague to check it and tap Finalize, or have them count some of the items with you.",
+        code: "SECOND_PERSON_REQUIRED",
+      },
+      { status: 403 },
     );
   }
 

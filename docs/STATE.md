@@ -11,6 +11,32 @@ current month.
 
 ## Verified facts
 
+- 2026-12-18 — **Conezion stock/receiving audit (read-only, Jul–18 Dec) and
+  controls PR (branch `claude/conezion-receiving-count-controls`).** Audit, run on
+  the owner's Mac mini (outputs in ~/Desktop/Archive/conezion-stock-audit): only
+  70 of 256 ingredient POs were received in the app (RM49k of RM187k); no
+  outlet receivings at all in Oct–Nov because buying moved to payment
+  requests, which **auto-created a COMPLETE Receiving stamped with whoever keyed
+  the bill (usually HQ)** — so INVOICE_PAY_REQUIRE_RECEIPT could never fire.
+  18/72 receivings had a photo. Full counts ~monthly, none since 1 Dec; the same
+  two staff received stock and did every full count; one 31 Aug "count" was 256
+  lines in 8 min matching the system. Fresh milk 609 L over recipe (RM4.3k,
+  up to ~RM9.5k with unitemised milk bills). Count "expected" is still noisy
+  because pickup-app sales don't deplete StockBalance (consumption engine in
+  shadow), so forcing reasons on every variance line was deliberately NOT done.
+  PR changes: `decideAutoReceive` (payment-guards.ts) — claims book as received
+  by the claimant only with a photo; payment requests only when keyed by staff
+  based at that outlet with a photo; otherwise the order is AWAITING_DELIVERY
+  for the outlet to receive. Staff receiving (web API + UI, native UI) requires
+  a DO/invoice photo. Monthly count finalize refused (SECOND_PERSON_REQUIRED)
+  when one person counted and finalizes alone (`needsSecondPerson`, owner/admin
+  exempt). Backoffice count review PATCH now manager+ (was any user).
+  Not done / owner's call: flip INVOICE_PAY_REQUIRE_RECEIPT to `block`; set
+  milk/beans/cakes/matcha/chicken to DAILY in OutletProduct.countFrequency for
+  Conezion; fix cake "Slice" packages; four suppliers' bills marked paid twice
+  (RM1,957: Milk Ministry, Best Marketing, NYC Treats, Blancoz) and 9 GRNI
+  placeholders (RM9.8k) to check against the bank.
+
 - 2026-12-04 (b) — **#1269 MERGED (squash `f0f18f2`) and live** on
   order.celsiuscoffee.com (Vercel prod READY, no runtime errors). The owner then
   reported the *native* app still "regressing to the old Orders page". Findings:

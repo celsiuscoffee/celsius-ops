@@ -53,6 +53,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const caller = await getUserFromHeaders(req.headers);
   if (!caller) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  // Reviewing a count signs off its variances. It was open to any signed-in
+  // user; it is now manager-level, like approving a claim.
+  if (!["OWNER", "ADMIN", "MANAGER"].includes(caller.role)) {
+    return NextResponse.json({ error: "Only a manager, admin or owner can review a stock count." }, { status: 403 });
+  }
+
   const { id } = await params;
   const body = await req.json();
   const { status, items } = body as {

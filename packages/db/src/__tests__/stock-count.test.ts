@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  needsSecondPerson,
   baseQtyByProduct,
   countDiscrepancies,
   isCleanCount,
@@ -349,5 +350,21 @@ describe("findProductVariances", () => {
   it("ignores expected products that were not counted at all", () => {
     // Coverage is the guard for missing products, not variance.
     expect(findProductVariances(expected, new Map([["a", 1000]]))).toHaveLength(0);
+  });
+});
+
+describe("needsSecondPerson", () => {
+  const base = { frequency: "MONTHLY", finalizerId: "a", finalizerRole: "STAFF", starterId: "a" };
+  it("blocks a monthly count counted and finalized by one person", () => {
+    expect(needsSecondPerson({ ...base, lineCounterIds: ["a", "a", null] })).toBe(true);
+    expect(needsSecondPerson({ ...base, lineCounterIds: [] })).toBe(true);
+  });
+  it("passes when two people counted, or someone else finalizes", () => {
+    expect(needsSecondPerson({ ...base, lineCounterIds: ["a", "b"] })).toBe(false);
+    expect(needsSecondPerson({ ...base, finalizerId: "b", lineCounterIds: ["a"] })).toBe(false);
+  });
+  it("lets owner/admin finalize and ignores daily/weekly counts", () => {
+    expect(needsSecondPerson({ ...base, finalizerRole: "OWNER", lineCounterIds: ["a"] })).toBe(false);
+    expect(needsSecondPerson({ ...base, frequency: "WEEKLY", lineCounterIds: ["a"] })).toBe(false);
   });
 });
