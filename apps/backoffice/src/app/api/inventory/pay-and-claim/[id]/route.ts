@@ -8,7 +8,7 @@ import { guardReceiptPackages } from "@/lib/inventory/receipt-guard";
 import { guardOrderLinePrices } from "@/lib/inventory/po-price-guard";
 import { assertNoDuplicateInvoice } from "@/lib/inventory/invoice-dedupe";
 import type { InvoiceFlag } from "@/lib/inventory/flag-detector";
-import { isApprovableClaimStatus, isPayerRole, moneyHasMoved } from "@/lib/inventory/payment-guards";
+import { isApprovableClaimStatus, isPayerRole, moneyHasMoved, decideAutoReceive, autoReceiveSkippedMessage } from "@/lib/inventory/payment-guards";
 
 type ClaimLine = { productId: string; productPackageId?: string | null; quantity: number; unitPrice: number };
 
@@ -42,6 +42,7 @@ export async function PATCH(
       items: true,
       invoices: { orderBy: { createdAt: "asc" } },
       outlet: true,
+      createdBy: { select: { outletId: true } },
     },
   });
 
@@ -192,6 +193,24 @@ export async function PATCH(
       const resolved = approvalResolved?.ok ? approvalResolved.resolved : null;
 
       const finalSupplierId = supplierId || order.supplierId;
+
+      // Approving is a money decision, not proof of delivery. Book the goods
+      // only when the claimant brought them in with a receipt photo, or the
+      // request was raised at the outlet with a DO photo; else the order waits
+      // for the outlet to receive it.
+      const receiveDecision = isIngredient && items && resolved
+        ? decideAutoReceive({
+            flow: isRequestFlow ? "REQUEST" : "CLAIM",
+            callerId: order.createdById ?? caller.id,
+            callerOutletId: order.createdBy?.outletId ?? null,
+            outletId: order.outletId,
+            photoCount: primaryInvoice?.photos?.length ?? 0,
+            claimantId: finalClaimedById,
+          })
+        : null;
+      if (receiveDecision && !receiveDecision.receive) {
+        warnings.push(autoReceiveSkippedMessage(receiveDecision.reason));
+      }
       // The approved amount is what the lines add up to. A body `amount` is only
       // honoured when there are no lines (asset/maintenance/other).
       const totalAmount = items
@@ -246,7 +265,7 @@ export async function PATCH(
           await tx.order.update({
             where: { id },
             data: {
-              status: "COMPLETED",
+              status: receiveDecision && !receiveDecision.receive ? "AWAITING_DELIVERY" : "COMPLETED",
               supplierId: finalSupplierId,
               totalAmount,
               notes: notes ?? order.notes,
@@ -270,13 +289,13 @@ export async function PATCH(
 
           // 2. Receiving + stock — INGREDIENT only. Asset/maintenance/other
           //    never touch stock. Same transaction, same client.
-          if (isIngredient && items && resolved) {
+          if (isIngredient && items && resolved && receiveDecision?.receive) {
             await tx.receiving.create({
               data: {
                 orderId: id,
                 outletId: order.outletId,
                 supplierId: finalSupplierId,
-                receivedById: caller.id,
+                receivedById: receiveDecision.receivedById,
                 status: "COMPLETE",
                 notes: notes ? `Pay & Claim approved: ${notes}` : "Pay & Claim approved",
                 invoicePhotos: primaryInvoice?.photos ?? [],

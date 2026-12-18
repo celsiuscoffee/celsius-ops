@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getUserFromHeaders } from "@/lib/auth";
 import { adjustStockByPackages } from "@/lib/stock";
 import { guardReceiptPackages } from "@/lib/inventory/receipt-guard";
+import { autoReceiveSkippedMessage, decideAutoReceive } from "@/lib/inventory/payment-guards";
 import { guardOrderLinePrices } from "@/lib/inventory/po-price-guard";
 import { assertNoDuplicateInvoice } from "@/lib/inventory/invoice-dedupe";
 import { supersedePlaceholders } from "@/lib/inventory/supersede-placeholders";
@@ -304,12 +305,31 @@ export async function POST(req: NextRequest) {
     // generation), the order persisted with the receipt photos vanishing into the
     // failed request, leaving an "orphan" order with no invoice and no photos.
     // Both pieces now commit together or roll back together.
-    const orderStatus = isQuickUpload && !isDraft ? "COMPLETED" : "DRAFT";
     const invoiceStatus = isQuickUpload && !isDraft ? "PENDING" : "DRAFT";
     const invoicePaymentType = requestFlow === "REQUEST" ? "SUPPLIER" : "STAFF_CLAIM";
     const orderType = requestFlow === "REQUEST" ? "PAYMENT_REQUEST" : "PAY_AND_CLAIM";
 
-    const willCreateReceiving = !!(isQuickUpload && !isDraft && items?.length && supplierId);
+    // Goods on this bill would be booked into stock. Only do that when the
+    // person keying it can vouch for the delivery (decideAutoReceive); else the
+    // order waits for the outlet to receive it in the staff app.
+    const booksGoods = !!(isQuickUpload && !isDraft && items?.length && supplierId);
+    const receiveDecision = booksGoods
+      ? decideAutoReceive({
+          flow: requestFlow,
+          callerId: caller.id,
+          callerOutletId: caller.outletId,
+          outletId,
+          photoCount: Array.isArray(photos) ? photos.length : 0,
+          claimantId: requestFlow === "REQUEST" ? null : (claimedById || caller.id),
+        })
+      : null;
+    const willCreateReceiving = !!receiveDecision?.receive;
+    const orderStatus = isQuickUpload && !isDraft
+      ? (booksGoods && !willCreateReceiving ? "AWAITING_DELIVERY" : "COMPLETED")
+      : "DRAFT";
+    if (receiveDecision && !receiveDecision.receive) {
+      priceWarnings.push(autoReceiveSkippedMessage(receiveDecision.reason));
+    }
 
     // Guard before the transaction: a Pay & Claim receipt books stock, and an
     // unresolved package books it at factor 1. Pay & Claim has no PO to fall
@@ -424,7 +444,7 @@ export async function POST(req: NextRequest) {
             orderId: order.id,
             outletId,
             supplierId: supplierId!,
-            receivedById: caller.id,
+            receivedById: receiveDecision!.receive ? receiveDecision!.receivedById : caller.id,
             status: "COMPLETE",
             notes: notes ? `Pay & Claim: ${notes}` : "Pay & Claim",
             invoicePhotos: photos || [],
@@ -475,7 +495,21 @@ export async function POST(req: NextRequest) {
   // For non-ingredient (asset/maintenance/other): create order + invoice only.
   const invoicePaymentType = requestFlow === "REQUEST" ? "SUPPLIER" : "STAFF_CLAIM";
   const orderType = requestFlow === "REQUEST" ? "PAYMENT_REQUEST" : "PAY_AND_CLAIM";
-  const willCreateFullReceiving = !!(isIngredient && items?.length && supplierId);
+  const booksFullGoods = !!(isIngredient && items?.length && supplierId);
+  const fullReceiveDecision = booksFullGoods
+    ? decideAutoReceive({
+        flow: requestFlow,
+        callerId: caller.id,
+        callerOutletId: caller.outletId,
+        outletId,
+        photoCount: Array.isArray(photos) ? photos.length : 0,
+        claimantId: requestFlow === "REQUEST" ? null : claimedById,
+      })
+    : null;
+  const willCreateFullReceiving = !!fullReceiveDecision?.receive;
+  if (fullReceiveDecision && !fullReceiveDecision.receive) {
+    priceWarnings.push(autoReceiveSkippedMessage(fullReceiveDecision.reason));
+  }
   const noteLabel = requestFlow === "REQUEST"
     ? `${category.toLowerCase()} payment request`
     : `${category.toLowerCase()} claim`;
@@ -501,7 +535,9 @@ export async function POST(req: NextRequest) {
             expenseCategory: category,
             outletId,
             supplierId: supplierId || null,
-            status: "COMPLETED",
+            // Ingredients nobody at the outlet has confirmed wait for the
+            // outlet to receive them, like any PO.
+            status: booksFullGoods && !willCreateFullReceiving ? "AWAITING_DELIVERY" : "COMPLETED",
             totalAmount,
             notes: notes || null,
             deliveryDate: purchaseDate ? new Date(purchaseDate) : new Date(),
@@ -537,7 +573,7 @@ export async function POST(req: NextRequest) {
           orderId: order.id,
           outletId,
           supplierId: supplierId!,
-          receivedById: caller.id,
+          receivedById: fullReceiveDecision!.receive ? fullReceiveDecision!.receivedById : caller.id,
           status: "COMPLETE",
           notes: notes ? `Pay & Claim: ${notes}` : "Pay & Claim",
           invoicePhotos: photos || [],

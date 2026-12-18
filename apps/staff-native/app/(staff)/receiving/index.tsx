@@ -567,23 +567,23 @@ function ReceiveDetail({
             <View className="mb-2 flex-row items-center gap-2 rounded-xl bg-warn-soft px-3 py-2">
               <AlertTriangle color={C.warn} size={16} />
               <Text className="flex-1 text-xs font-body text-warn-text">
-                No photo attached. Add the invoice or delivery order so this
-                receiving can be verified.
+                Photo the invoice or delivery order first. A receiving
+                cannot be confirmed without it.
               </Text>
             </View>
           ) : null}
           <Pressable
             onPress={onSubmit}
-            disabled={!allFilled || submitting}
+            disabled={!allFilled || !hasPhoto || submitting}
             className={`h-16 items-center justify-center rounded-2xl ${
-              allFilled && !submitting ? "bg-ink" : "bg-ink opacity-40"
+              allFilled && hasPhoto && !submitting ? "bg-ink" : "bg-ink opacity-40"
             }`}
           >
             {submitting ? (
               <ActivityIndicator color={C["on-ink"]} />
             ) : (
               <Text className="text-base font-body-bold text-on-ink">
-                {hasPhoto ? "Confirm receiving" : "Confirm without photo"}
+                {hasPhoto ? "Confirm receiving" : "Add a photo to confirm"}
               </Text>
             )}
           </Pressable>

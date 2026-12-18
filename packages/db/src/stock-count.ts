@@ -509,3 +509,29 @@ export function baseQtyByProduct(lines: CountedLine[]): Map<string, number> {
   }
   return totals;
 }
+
+// ─── Four-eyes rule for the monthly census ───────────────────────────────────
+//
+// The monthly count is what COGS, the RPS dividend and the theft check all
+// anchor on. At Conezion (Jul–Dec 2026) the same two people who received stock
+// also did every full count alone, and one 256-line "count" was keyed in eight
+// minutes with nearly every line equal to the system figure. A monthly count
+// therefore needs a second person: either two people count lines, or someone
+// other than the sole counter finalizes it (owner/admin always may).
+
+export interface FourEyesInput {
+  frequency: string;
+  finalizerId: string;
+  finalizerRole: string;
+  starterId: string;
+  lineCounterIds: Array<string | null | undefined>;
+}
+
+export function needsSecondPerson(input: FourEyesInput): boolean {
+  if (input.frequency !== "MONTHLY") return false;
+  if (input.finalizerRole === "OWNER" || input.finalizerRole === "ADMIN") return false;
+  const counters = new Set(input.lineCounterIds.filter((x): x is string => !!x));
+  if (counters.size === 0) counters.add(input.starterId);
+  if (counters.size >= 2) return false;
+  return counters.has(input.finalizerId);
+}

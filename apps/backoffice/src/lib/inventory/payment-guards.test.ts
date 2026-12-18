@@ -3,6 +3,7 @@ import {
   amountMismatchesOrder,
   canReceiveOrder,
   canReceiveTransfer,
+  decideAutoReceive,
   isApprovableClaimStatus,
   isOverpayment,
   isPayerRole,
@@ -84,5 +85,24 @@ describe("role / status predicates", () => {
     expect(canReceiveOrder("PARTIALLY_RECEIVED")).toBe(true);
     expect(canReceiveOrder("COMPLETED")).toBe(false);
     expect(canReceiveOrder("DRAFT")).toBe(false);
+  });
+});
+
+describe("decideAutoReceive", () => {
+  const base = { callerId: "hq", callerOutletId: null, outletId: "pj", photoCount: 1 };
+  it("never auto-receives without a photo", () => {
+    expect(decideAutoReceive({ ...base, flow: "CLAIM", claimantId: "aina" })).toEqual({ receive: true, receivedById: "aina" });
+    expect(decideAutoReceive({ ...base, flow: "CLAIM", photoCount: 0, claimantId: "aina" })).toEqual({ receive: false, reason: "NO_PHOTO" });
+    expect(decideAutoReceive({ ...base, flow: "REQUEST", callerOutletId: "pj", photoCount: 0 })).toEqual({ receive: false, reason: "NO_PHOTO" });
+  });
+  it("leaves HQ payment requests for the outlet to receive", () => {
+    expect(decideAutoReceive({ ...base, flow: "REQUEST" })).toEqual({ receive: false, reason: "NOT_AT_OUTLET" });
+    expect(decideAutoReceive({ ...base, flow: "REQUEST", callerOutletId: "tam" })).toEqual({ receive: false, reason: "NOT_AT_OUTLET" });
+  });
+  it("lets outlet staff book a payment request they have in hand", () => {
+    expect(decideAutoReceive({ ...base, flow: "REQUEST", callerId: "din", callerOutletId: "pj" })).toEqual({ receive: true, receivedById: "din" });
+  });
+  it("books a claim as received by the claimant, not the approver", () => {
+    expect(decideAutoReceive({ ...base, flow: "CLAIM", callerId: "mgr", claimantId: "aina" })).toEqual({ receive: true, receivedById: "aina" });
   });
 });
