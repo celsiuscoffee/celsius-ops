@@ -13,10 +13,10 @@
 export { type SessionUser, type UserRole, AuthError } from "./types";
 
 // Constants
-export { COOKIE_NAME, SESSION_MAX_AGE } from "./constants";
+export { COOKIE_NAME, SESSION_MAX_AGE, LONGEST_SESSION_MAX_AGE, sessionMaxAge } from "./constants";
 
 // JWT
-export { createToken, verifyToken, verifyTokenWithFreshness } from "./jwt";
+export { createToken, verifyToken, verifyTokenWithFreshness, type SessionOptions } from "./jwt";
 
 // Server-to-server tokens (scoped, short-lived)
 export { createServiceToken, verifyServiceToken } from "./service-token";

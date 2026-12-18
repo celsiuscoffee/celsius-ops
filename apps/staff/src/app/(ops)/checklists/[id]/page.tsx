@@ -2,6 +2,7 @@
 
 import { useState, useRef, use } from "react";
 import Link from "next/link";
+import { useGoBack } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function ChecklistDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const goBack = useGoBack("/checklists");
   const { id } = use(params);
   const { data: checklist, isLoading, mutate } = useFetch<ChecklistDetail>(`/api/checklists/${id}`);
   const [uploadingItem, setUploadingItem] = useState<string | null>(null);
@@ -223,9 +225,9 @@ export default function ChecklistDetailPage({ params }: { params: Promise<{ id: 
 
       {/* Header */}
       <div className="mb-6">
-        <Link href="/checklists" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-3">
-          <ArrowLeft className="h-4 w-4" />Checklists
-        </Link>
+        <button type="button" onClick={goBack} className="inline-flex min-h-[44px] items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-1">
+          <ArrowLeft className="h-4 w-4" />Back
+        </button>
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-bold text-foreground">{checklist.sop.title}</h1>
           <Badge className={STATUS_COLORS[checklist.status]}>{checklist.status.replace("_", " ")}</Badge>

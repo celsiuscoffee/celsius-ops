@@ -11,18 +11,23 @@
  */
 
 import { cookies, headers } from "next/headers";
-import { COOKIE_NAME, SESSION_MAX_AGE, getCookieDomain } from "./constants";
-import { createToken, verifyToken } from "./jwt";
+import { COOKIE_NAME, getCookieDomain, sessionMaxAge } from "./constants";
+import { createToken, verifyToken, type SessionOptions } from "./jwt";
 import type { SessionUser } from "./types";
 
-export async function createSession(user: SessionUser): Promise<string> {
-  const token = await createToken(user);
+/**
+ * Sign in: the token and its cookie last the same time, 12 hours unless the
+ * app asks for longer (the Staff app's "This is my phone": 30 days).
+ */
+export async function createSession(user: SessionUser, opts: SessionOptions = {}): Promise<string> {
+  const maxAge = sessionMaxAge(opts.maxAge);
+  const token = await createToken(user, { maxAge });
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    maxAge: SESSION_MAX_AGE,
+    maxAge,
     path: "/",
     ...(getCookieDomain() ? { domain: getCookieDomain() } : {}),
   });

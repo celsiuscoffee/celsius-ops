@@ -143,7 +143,7 @@ export function HomeClient({
     fetch("/api/settings/stock-count").then((r) => r.ok ? r.json() : null).then((s) => { if (s) setStockSchedule(s); }).catch(() => {});
 
     // Profile reminder: show only if not complete and not dismissed today.
-    fetch("/api/hr/profile")
+    fetch("/api/hr/profile?summary=1")
       .then((r) => r.ok ? r.json() : null)
       .then((d) => {
         if (!d?.completeness) return;

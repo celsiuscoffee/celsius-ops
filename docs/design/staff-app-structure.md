@@ -105,6 +105,26 @@ office may use them). Every old URL still lands somewhere.
   `bg-white`, terracotta, hard-coded hex, and the raw red/green/amber/blue families)
   from coming back into pages and components.
 
+## 4b. Seamless like Gosamē (18 Dec 2026)
+
+Owner's ask: "improve the crew app make it seamless like the ones we have in gosame".
+Phase 1 (branch `claude/staff-app-seamless-signin`), behaviour ported from Gosamē's Staff app:
+
+- **Stay signed in.** The PIN screen is the first screen (Manager sign-in is a link under it)
+  with **This is my phone**, on by default and remembered per device. A crew (role STAFF) sign-in
+  then lasts 30 days, fixed from sign-in; unticked, or any manager/admin/owner, keeps 12 hours
+  (the cookie is shared with the back office). `/api/auth/me` signs out anyone deactivated, whose
+  role changed, or signed out everywhere (`User.tokenRevokedAt`). `lib/stay-signed-in.ts`.
+- **PIN again for private details** on a 30-day sign-in only: Me › Personal info and Payslips ask
+  "Confirm it is you" and then stay open 10 minutes on that phone (`/api/hr/unlock`,
+  `lib/private-unlock*.ts`, `components/private-gate.tsx`). Five tries a minute; ten wrong in a day
+  signs the phone out. 12-hour sign-ins and the native app are not asked.
+- **Back goes to where you came from** (`lib/back-target.ts`, `PageHeader`, clock, checklist and
+  audit screens); a screen opened cold goes to its own parent.
+
+Next phases (proposed): Today by the moment (before / on shift / break / after / day off) with a
+Shift done screen; phone notifications (swap asks, memos, late checklists); one Inbox for managers.
+
 ## 5. Open for the owner
 
 1. `/hr/overtime`: open to staff, or delete (it has been an owner-only preview since it was built).

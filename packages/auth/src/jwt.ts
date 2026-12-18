@@ -3,10 +3,15 @@
  */
 
 import { SignJWT, jwtVerify } from "jose";
-import { getJwtSecret, SESSION_MAX_AGE } from "./constants";
+import { getJwtSecret, sessionMaxAge } from "./constants";
 import type { SessionUser } from "./types";
 
-export async function createToken(user: SessionUser): Promise<string> {
+export type SessionOptions = {
+  /** seconds the session lasts; SESSION_MAX_AGE (12 h) when left out, never past LONGEST_SESSION_MAX_AGE */
+  maxAge?: number;
+};
+
+export async function createToken(user: SessionUser, opts: SessionOptions = {}): Promise<string> {
   return new SignJWT({
     id: user.id,
     name: user.name,
@@ -16,7 +21,7 @@ export async function createToken(user: SessionUser): Promise<string> {
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt() // explicit iat — used by verifyTokenWithFreshness for revocation
-    .setExpirationTime(`${SESSION_MAX_AGE}s`)
+    .setExpirationTime(`${sessionMaxAge(opts.maxAge)}s`)
     .sign(getJwtSecret());
 }
 

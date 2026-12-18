@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { privateGuard } from "@/lib/private-unlock.server";
 // Use service-role: the staff app uses bearer-token auth, so there's no
 // Supabase auth session and `auth.uid()` is null inside RLS policies —
 // writes against the anon client get rejected with "permission denied".
@@ -64,9 +65,17 @@ const COMPLETENESS_FIELDS = [
 // GET /api/hr/profile — staff reads their own profile. Returns the
 // editable-by-staff slice plus a completeness gauge so the UI can render
 // the progress bar without recomputing.
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // ?summary=1: the completeness gauge only (Me's reminder card), no details,
+  // so it needs no PIN. Everything else is private on a long sign-in
+  // (lib/private-unlock.ts).
+  const summaryOnly = req.nextUrl.searchParams.get("summary") === "1";
+  if (!summaryOnly) {
+    const locked = await privateGuard(session);
+    if (locked) return locked;
+  }
 
   // Explicit projection: `select("*")` returned the whole HR row to the
   // staffer, including `notes` (internal HR notes, resignation reasons),
@@ -88,7 +97,7 @@ export async function GET() {
   const total = COMPLETENESS_FIELDS.length;
 
   return NextResponse.json({
-    profile,
+    profile: summaryOnly ? {} : profile,
     completeness: {
       filled,
       total,
@@ -107,6 +116,8 @@ export async function GET() {
 export async function PATCH(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const locked = await privateGuard(session);
+  if (locked) return locked;
 
   let body: { fields?: Record<string, unknown>; mark_complete?: boolean };
   try {

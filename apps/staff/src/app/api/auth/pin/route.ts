@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
 import { verifyPin, hashPin } from "@celsius/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { signInMaxAge } from "@/lib/stay-signed-in";
 
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { pin, outletId } = await req.json();
+  const { pin, outletId, ownPhone } = await req.json();
 
   // PINs are exactly 6 digits (owner ruling 2026-08-19). pin-native already
   // enforced 6; this web-login route only required ≥4, so it stayed
@@ -84,6 +85,10 @@ export async function POST(req: NextRequest) {
     outletId: outletId || matchedUser.outletId,
     outletName: selectedOutlet?.name ?? matchedUser.outlet?.name ?? null,
     mustChangePin,
+  }, {
+    // "This is my phone": a crew sign-in lasts 30 days (lib/stay-signed-in.ts);
+    // anything else keeps the 12 hours.
+    maxAge: signInMaxAge(ownPhone, matchedUser.role),
   });
 
   return NextResponse.json({

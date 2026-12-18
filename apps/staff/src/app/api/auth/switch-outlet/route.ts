@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession, createSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { secondsLeft } from "@/lib/stay-signed-in";
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -53,6 +54,9 @@ export async function POST(req: NextRequest) {
     role: session.role,
     outletId: outlet.id,
     outletName: outlet.name,
+  }, {
+    // never longer than the sign-in it replaces (lib/stay-signed-in.ts)
+    maxAge: secondsLeft((session as { exp?: unknown }).exp),
   });
 
   return NextResponse.json({ ok: true, outletId: outlet.id, outletName: outlet.name });

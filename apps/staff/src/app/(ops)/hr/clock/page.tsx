@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useFetch } from "@/lib/use-fetch";
-import Link from "next/link";
+import { useGoBack } from "@/components/page-header";
 import { Clock, MapPin, LogIn, LogOut, Loader2, CheckCircle2, AlertTriangle, Camera, RefreshCw, ArrowLeft } from "lucide-react";
 import { FetchError } from "@/components/fetch-error";
 import { formatClock, formatTime } from "@/lib/format-time";
@@ -25,6 +25,7 @@ type ClockStatus = {
 };
 
 export default function ClockPage() {
+  const goBack = useGoBack("/hr");
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   // Pass GPS to the status call so a multi-outlet staffer sees the geofence for
   // the outlet they're ACTUALLY at (GET picks nearest by coords), not a fallback.
@@ -266,14 +267,16 @@ export default function ClockPage() {
     distanceInfo = withinZone ? "Within zone" : `${dist}m away`;
   }
 
+  // Back to where the person came from (usually Today), else Shifts (lib/back-target.ts)
   const backBtn = (
-    <Link
-      href="/hr"
+    <button
+      type="button"
+      onClick={goBack}
       aria-label="Back"
       className="absolute left-2 top-3 flex h-11 w-11 items-center justify-center rounded-full text-text-2 active:bg-sunken"
     >
       <ArrowLeft className="h-5 w-5" />
-    </Link>
+    </button>
   );
 
   // The status call failed (expired session, server error): without this the

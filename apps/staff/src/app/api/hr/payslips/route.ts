@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { privateGuard } from "@/lib/private-unlock.server";
 // Service-role client: hr_* tables are RLS deny-all, so the anon client returns
 // nothing (payslips were invisible to ALL staff since the lockdown). We scope to
 // the caller's own user_id below, which is the security boundary here.
@@ -13,6 +14,9 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // payslips are private on a long sign-in (lib/private-unlock.ts)
+  const locked = await privateGuard(session);
+  if (locked) return locked;
 
   // Confirmed/paid payroll items for THIS user only. Order by confirmed_at so
   // both cycles interleave correctly — weekly runs have null period_year/month,

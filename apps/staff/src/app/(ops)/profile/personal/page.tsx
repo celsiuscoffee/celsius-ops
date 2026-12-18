@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/page-header";
+import { PrivateGate } from "@/components/private-gate";
 import { useRouter } from "next/navigation";
 import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { formatTime } from "@/lib/format-time";
@@ -38,7 +39,16 @@ const MY_STATES = [
   "Sabah", "Sarawak", "Selangor", "Terengganu",
 ];
 
+// Personal details are private on a long sign-in (lib/private-unlock.ts).
 export default function PersonalProfilePage() {
+  return (
+    <PrivateGate title="Personal info" backHref="/profile" what="Your address, birthday and family details are private.">
+      <PersonalProfile />
+    </PrivateGate>
+  );
+}
+
+function PersonalProfile() {
   const router = useRouter();
   const [profile, setProfile] = useState<Partial<Profile>>({});
   const [loading, setLoading] = useState(true);

@@ -6,14 +6,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, ArrowLeft } from "lucide-react";
 import { DEFAULT_AFTER_LOGIN, safeNextPath } from "@/lib/session-expiry";
+import { OWN_PHONE_DAYS, OWN_PHONE_STORAGE_KEY, SHARED_PHONE_HOURS, ownPhoneFromStorage } from "@/lib/stay-signed-in";
 
-type LoginMode = "choose" | "username" | "pin";
+type LoginMode = "username" | "pin";
 type OutletOption = { id: string; name: string };
 
 const PIN_LENGTH = 6;
 
 export default function LoginPage() {
-  const [mode, setMode] = useState<LoginMode>("choose");
+  // Crew sign in with their PIN, so the PIN pad is the first screen; managers
+  // tap "Manager sign-in" under it (one tap less for everyone else).
+  const [mode, setMode] = useState<LoginMode>("pin");
+  // "This is my phone" (lib/stay-signed-in.ts): on unless this device was set
+  // to "not my phone" before. Crew stay signed in 30 days; managers 12 hours.
+  const [ownPhone, setOwnPhone] = useState(true);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState<string[]>(Array(PIN_LENGTH).fill(""));
@@ -32,7 +38,13 @@ export default function LoginPage() {
     const params = new URLSearchParams(window.location.search);
     setNext(safeNextPath(params.get("next")));
     setExpired(params.get("reason") === "expired");
+    setOwnPhone(ownPhoneFromStorage(localStorage.getItem(OWN_PHONE_STORAGE_KEY)));
   }, []);
+
+  const toggleOwnPhone = (v: boolean) => {
+    setOwnPhone(v);
+    try { localStorage.setItem(OWN_PHONE_STORAGE_KEY, v ? "1" : "0"); } catch { /* private mode */ }
+  };
 
   // Fetch outlets on mount
   useEffect(() => {
@@ -108,7 +120,7 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin: code, outletId }),
+        body: JSON.stringify({ pin: code, outletId, ownPhone }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -126,15 +138,14 @@ export default function LoginPage() {
   };
 
   const goBack = () => {
-    setMode("choose");
+    setMode("pin");
     setPin(Array(PIN_LENGTH).fill(""));
     setPassword("");
     setError("");
   };
 
   const subtitle = {
-    choose: "Select your login method",
-    username: "Sign in with your credentials",
+    username: "Manager sign-in",
     pin: "Enter your 6-digit staff PIN",
   }[mode];
 
@@ -153,18 +164,6 @@ export default function LoginPage() {
             Your shift session timed out — sign in again to carry on. Anything
             you were part-way through saving needs doing again.
           </p>
-        )}
-
-        {mode === "choose" && (
-          <div className="space-y-3">
-            <Button className="w-full bg-ink hover:bg-ink-hover" onClick={() => { setMode("username"); setError(""); }}>
-              Manager sign-in
-            </Button>
-            <Button variant="outline" className="w-full border-line-2 bg-transparent text-text hover:bg-sunken"
-              onClick={() => { setMode("pin"); setPin(Array(PIN_LENGTH).fill("")); setError(""); }}>
-              Sign in with your PIN
-            </Button>
-          </div>
         )}
 
         {mode === "username" && (
@@ -191,9 +190,6 @@ export default function LoginPage() {
 
         {mode === "pin" && (
           <div className="space-y-4">
-            <button onClick={goBack} className="flex items-center gap-1 text-xs text-text-2 hover:text-text">
-              <ArrowLeft className="h-3 w-3" />Back
-            </button>
             <select
               value={outletId}
               onChange={(e) => setOutletId(e.target.value)}
@@ -213,6 +209,29 @@ export default function LoginPage() {
             </div>
             {error && <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>}
             {loading && <div className="flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-text-2" /></div>}
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-line-2 bg-surface px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={ownPhone}
+                onChange={(e) => toggleOwnPhone(e.target.checked)}
+                className="h-5 w-5 shrink-0 accent-[var(--ink,#1f1f1f)]"
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-text">This is my phone</span>
+                <span className="block text-xs text-text-3">
+                  {ownPhone
+                    ? `Stay signed in for ${OWN_PHONE_DAYS} days. Your payslips and personal info still ask for your PIN.`
+                    : `For a shared phone: signed out after ${SHARED_PHONE_HOURS} hours.`}
+                </span>
+              </span>
+            </label>
+            <button
+              type="button"
+              onClick={() => { setMode("username"); setError(""); }}
+              className="block w-full py-2 text-center text-xs font-medium text-text-2 underline-offset-2 hover:underline"
+            >
+              Manager sign-in
+            </button>
           </div>
         )}
 

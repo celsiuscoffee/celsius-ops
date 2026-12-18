@@ -2,6 +2,7 @@
 
 import { useState, useRef, use } from "react";
 import Link from "next/link";
+import { useGoBack } from "@/components/page-header";
 import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +43,7 @@ type AuditDetail = {
 };
 
 export default function AuditDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const goBack = useGoBack("/audit");
   const { id } = use(params);
   const router = useRouter();
   const { data: audit, isLoading, mutate } = useFetch<AuditDetail>(`/api/audits/${id}`);
@@ -257,9 +259,9 @@ export default function AuditDetailPage({ params }: { params: Promise<{ id: stri
 
       {/* Header */}
       <div className="mb-4">
-        <Link href="/audit" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-3">
-          <ArrowLeft className="h-4 w-4" />Audit
-        </Link>
+        <button type="button" onClick={goBack} className="inline-flex min-h-[44px] items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-1">
+          <ArrowLeft className="h-4 w-4" />Back
+        </button>
         <div className="flex items-center gap-3">
           <h1 className="text-lg font-bold text-foreground flex-1">{audit.template.name}</h1>
           <Badge className={isCompleted ? "bg-ok-soft text-ok-text" : "bg-info-soft text-info-text"}>

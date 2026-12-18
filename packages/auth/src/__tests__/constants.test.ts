@@ -21,3 +21,15 @@ describe("constants", () => {
     expect(SESSION_MAX_AGE).toBe(60 * 60 * 12);
   });
 });
+
+describe("sessionMaxAge", () => {
+  it("is 12 hours unless an app asks for longer, never past 30 days", async () => {
+    const { sessionMaxAge, SESSION_MAX_AGE, LONGEST_SESSION_MAX_AGE } = await import("../constants");
+    expect(sessionMaxAge()).toBe(SESSION_MAX_AGE);
+    expect(sessionMaxAge(-5)).toBe(SESSION_MAX_AGE);
+    expect(sessionMaxAge(Number.NaN)).toBe(SESSION_MAX_AGE);
+    expect(sessionMaxAge(10)).toBe(60);
+    expect(sessionMaxAge(LONGEST_SESSION_MAX_AGE * 2)).toBe(LONGEST_SESSION_MAX_AGE);
+    expect(sessionMaxAge(30 * 24 * 3600)).toBe(30 * 24 * 3600);
+  });
+});

@@ -6,6 +6,7 @@ import { HRPageHeader } from "@/components/hr-page-header";
 import { Receipt, ChevronDown, ChevronUp, Download } from "lucide-react";
 import { PAYROLL_UI_ENABLED } from "@/lib/hr/constants";
 import { FetchError } from "@/components/fetch-error";
+import { PrivateGate } from "@/components/private-gate";
 import { earningsLines } from "@celsius/shared/src/hr/pay-lines";
 
 type AllowanceItem = { amount: number; base?: number; score?: number };
@@ -69,7 +70,17 @@ function fmtDate(iso: string | null | undefined): string {
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }
 
+// Payslips are private on a long sign-in (lib/private-unlock.ts).
 export default function PayslipsPage() {
+  if (!PAYROLL_UI_ENABLED) return <Payslips />;
+  return (
+    <PrivateGate title="Payslips" backHref="/hr" what="Your payslips are private.">
+      <Payslips />
+    </PrivateGate>
+  );
+}
+
+function Payslips() {
   // Payroll hidden pre-launch: don't fetch (SWR skips null keys) and show a notice.
   const { data, error, mutate } = useFetch<{ payslips: Payslip[] }>(PAYROLL_UI_ENABLED ? "/api/hr/payslips" : null);
   const [expanded, setExpanded] = useState<string | null>(null);

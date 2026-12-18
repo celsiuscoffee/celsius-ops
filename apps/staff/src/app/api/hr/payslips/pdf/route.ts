@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { privateGuard } from "@/lib/private-unlock.server";
 import { getSession } from "@/lib/auth";
 import { createServiceToken, verifyServiceToken } from "@celsius/auth";
 // Service-role client: hr_* tables are RLS deny-all. Every read is scoped to a
@@ -51,6 +52,9 @@ export async function GET(req: NextRequest) {
       // returns no row, so no one can fetch another employee's slip).
       const session = await getSession();
       if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      // payslips are private on a long sign-in (lib/private-unlock.ts)
+      const locked = await privateGuard(session);
+      if (locked) return locked;
       const { data } = await supabaseAdmin
         .from("hr_payroll_items")
         .select("*")

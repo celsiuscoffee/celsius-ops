@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSession, getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { secondsLeft } from "@/lib/stay-signed-in";
 import { hashPin, verifyPin } from "@celsius/auth";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +52,8 @@ export async function POST(req: NextRequest) {
   // The flag lives in the JWT, so clearing it in the database is not enough:
   // without a fresh token the middleware would keep redirecting them back
   // here forever, having just done what was asked.
-  await createSession({ ...session, mustChangePin: false });
+  // Same length as the sign-in it replaces (lib/stay-signed-in.ts).
+  await createSession({ ...session, mustChangePin: false }, { maxAge: secondsLeft((session as { exp?: unknown }).exp) });
 
   return NextResponse.json({ success: true });
 }

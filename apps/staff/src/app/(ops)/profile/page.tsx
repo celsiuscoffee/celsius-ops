@@ -41,7 +41,7 @@ export default function ProfilePage() {
       .catch(() => {});
 
     // Profile completeness — small payload, drives the reminder card.
-    fetch("/api/hr/profile")
+    fetch("/api/hr/profile?summary=1")
       .then((r) => r.json())
       .then((d) => {
         if (d.completeness) {
